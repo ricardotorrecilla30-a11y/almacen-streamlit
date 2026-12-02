@@ -336,6 +336,17 @@ hr { border-color: #dce7ef; }
 .tng-kpi-pro-value {font-size:2rem;color:#0e2c49;font-weight:850;margin-top:10px;}
 .stApp [data-testid="stTable"] thead th {background:#123b60 !important;color:#fff !important;}
 
+
+/* Identidad ejecutiva: contraste y navegación compacta */
+.stApp {background:#f3f6fa;}
+.block-container {max-width:1440px;padding-top:2.8rem;}
+.tng-hero-new,.tng-hero {background:linear-gradient(110deg,#102b46,#174b70);border-radius:12px;border-left:6px solid #26a9d0;box-shadow:none;}
+.tng-kpi-pro {border-radius:10px;border-top:3px solid #176b9a;box-shadow:0 2px 8px #102b4610;min-height:112px;}
+.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label * {color:#fff !important;}
+.stApp [data-testid="stSidebar"] h3 {color:#fff !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {background:#176b9a;border-color:#55b6d4;}
+.stApp [data-testid="stForm"] {border-radius:10px;background:white;}
+.tng-section-head {border-bottom:1px solid #d4e0e9;padding-bottom:8px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -539,6 +550,12 @@ def inicializar_bd():
         )
     """)
 
+    cursor.execute("""CREATE TABLE IF NOT EXISTS vales_grupo (
+        id INTEGER PRIMARY KEY, empleado_id INTEGER NOT NULL, estado TEXT NOT NULL,
+        motivo TEXT, jefe_usuario TEXT, jefe_fecha TEXT, jefe_firma TEXT, folio INTEGER UNIQUE)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS vales_detalle (
+        grupo_id INTEGER NOT NULL, prenda_id INTEGER NOT NULL, cantidad INTEGER NOT NULL CHECK(cantidad>0),
+        entrega_id INTEGER UNIQUE, PRIMARY KEY(grupo_id,prenda_id))""")
     # Migraciones aditivas: las cuentas y solicitudes anteriores se conservan.
     columnas_usuario = [r[1] for r in cursor.execute("PRAGMA table_info(usuarios)").fetchall()]
     if "area" not in columnas_usuario:
@@ -669,106 +686,52 @@ def firma_a_base64(image_data):
 
 
 def generar_pdf_acuse(datos):
-    """Genera el acuse de entrega en PDF y devuelve sus bytes."""
     if pdf_canvas is None:
         return None
-
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PDFImage, KeepTogether
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib import colors
+    from xml.sax.saxutils import escape
+    from reportlab.lib.enums import TA_CENTER
     buffer = BytesIO()
-    pdf = pdf_canvas(buffer, pagesize=A4)
-    ancho, alto = A4
-
-    margen = 42
-    y = alto - 50
-
-    pdf.setTitle(f"Acuse de entrega ENT-{datos['folio']:06d}")
-    pdf.setFont("Helvetica-Bold", 16)
-    pdf.drawString(margen, y, "ACUSE DE ENTREGA DE UNIFORME")
-    y -= 24
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(margen, y, "Sistema de Control de Uniformes")
-    pdf.drawRightString(ancho - margen, y, f"Folio: ENT-{datos['folio']:06d}")
-
-    y -= 35
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(margen, y, "Datos del empleado")
-    y -= 18
-    pdf.setFont("Helvetica", 10)
-    campos = [
-        ("Matrícula", datos["matricula"]),
-        ("Nombre", datos["nombre"]),
-        ("Puesto", datos["puesto"]),
-        ("Área", datos["area"]),
-        ("Disciplina", datos.get("disciplina", "")),
-        ("Fecha", datos["fecha"]),
-        ("Responsable de entrega", datos["responsable"]),
-    ]
-    for etiqueta, valor in campos:
-        pdf.drawString(margen, y, f"{etiqueta}: {valor}")
-        y -= 16
-
-    y -= 8
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(margen, y, "Detalle de la entrega")
-    y -= 20
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(margen, y, "Prenda")
-    pdf.drawString(margen + 230, y, "Talla")
-    pdf.drawString(margen + 330, y, "Cantidad")
-    y -= 16
-    pdf.line(margen, y + 4, ancho - margen, y + 4)
-    pdf.drawString(margen, y, str(datos["prenda"]))
-    pdf.drawString(margen + 230, y, str(datos["talla"]))
-    pdf.drawString(margen + 330, y, str(datos["cantidad"]))
-
-    y -= 35
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(margen, y, "Observaciones")
-    y -= 17
-    pdf.setFont("Helvetica", 10)
-    observaciones = datos.get("observaciones") or "Sin observaciones."
-    pdf.drawString(margen, y, observaciones[:100])
-
-    y -= 45
-    pdf.setFont("Helvetica", 10)
-    texto = "Declaro haber recibido las prendas indicadas anteriormente."
-    pdf.drawString(margen, y, texto)
-
-    # Firma
-    y -= 28
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(margen, y, "Firma del empleado")
-    y -= 10
-    if datos.get("firma"):
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=35, rightMargin=35, topMargin=35, bottomMargin=35)
+    normal = ParagraphStyle('vale', fontName='Helvetica', fontSize=10, leading=13, alignment=TA_CENTER)
+    bold = ParagraphStyle('vale_b', parent=normal, fontName='Helvetica-Bold', fontSize=11, leading=14)
+    large = ParagraphStyle('vale_l', parent=bold, fontSize=16, leading=20)
+    def txt(v, style=normal):
+        return Paragraph(escape(str(v or '—')), style)
+    def img(value, w, h):
+        if not value: return txt('Sin firma registrada')
         try:
-            imagen = ImageReader(BytesIO(base64.b64decode(datos["firma"])))
-            pdf.drawImage(imagen, margen, y - 85, width=220, height=80,
-                          preserveAspectRatio=True, mask='auto')
-        except Exception:
-            pdf.setFont("Helvetica", 9)
-            pdf.drawString(margen, y - 35, "Firma digital registrada")
-    else:
-        pdf.line(margen, y - 70, margen + 220, y - 70)
-
-    pdf.setFont("Helvetica", 9)
-    pdf.drawString(margen, y - 90, f"Empleado: {datos['nombre']}")
-    pdf.drawString(margen, y - 104, f"Matrícula: {datos['matricula']}")
-
-    # Autorización
-    rx = margen + 285
-    pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(rx, y, "Firma del jefe autorizador")
-    if datos.get("jefe_firma"):
-        pdf.drawImage(ImageReader(BytesIO(base64.b64decode(datos["jefe_firma"]))), rx, y-85, width=180, height=80, preserveAspectRatio=True, mask="auto")
-    else:
-        pdf.setFont("Helvetica", 9)
-        pdf.drawString(rx, y-35, "Sin autorización registrada")
-    pdf.setFont("Helvetica", 9)
-    pdf.drawString(rx, y-90, str(datos.get("jefe_usuario") or "Registro anterior")[:35])
-    pdf.drawString(rx, y-104, str(datos.get("jefe_fecha") or ""))
-
-    pdf.setFont("Helvetica-Oblique", 8)
-    pdf.drawString(margen, 35, "Registro generado por el Sistema de Control de Uniformes.")
-    pdf.save()
+            im = PDFImage(BytesIO(base64.b64decode(value)))
+            ratio = min(w/im.imageWidth, h/im.imageHeight)
+            im.drawWidth, im.drawHeight = im.imageWidth*ratio, im.imageHeight*ratio
+            return im
+        except Exception: return txt('Imagen no disponible')
+    def table(rows, widths, grid=True):
+        t = Table(rows, colWidths=widths, hAlign='CENTER')
+        rules = [('VALIGN',(0,0),(-1,-1),'MIDDLE'),('ALIGN',(0,0),(-1,-1),'CENTER'),('TOPPADDING',(0,0),(-1,-1),7),('BOTTOMPADDING',(0,0),(-1,-1),7)]
+        if grid: rules.append(('GRID',(0,0),(-1,-1),0.7,colors.black))
+        t.setStyle(TableStyle(rules)); return t
+    w=doc.width
+    story=[table([[img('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',90,36),txt('HOJA DE EQUIPO DE SEGURIDAD',bold)]],[110,w-110]),
+           table([[txt(datos.get('nombre'),large)],[txt(datos.get('matricula'),large)],[txt(str(datos.get('puesto',''))+' | '+str(datos.get('area','')))], [txt(f"Folio: ENT-{datos['folio']:06d}")]], [w]), Spacer(1,30)]
+    import unicodedata
+    def norm(v): return ''.join(c for c in unicodedata.normalize('NFD',str(v).upper()) if not unicodedata.combining(c))
+    grupos={k:[] for k in ['ZAPATOS','PANTALÓN','CAMISOLA','OVEROL','LENTES SEG.','CASCO','OTROS']}
+    for p,t,c in datos.get('detalle') or [(datos['prenda'],datos['talla'],datos['cantidad'])]:
+        n=norm(p)
+        k=next((k for k,keys in [('ZAPATOS',('BOTA','ZAPATO')),('PANTALÓN',('PANTALON',)),('CAMISOLA',('CAMISOLA',)),('OVEROL',('OVEROL','OVERALL')),('LENTES SEG.',('LENTE',)),('CASCO',('CASCO',))] if any(x in n for x in keys)), 'OTROS')
+        grupos[k].append((str(t),str(p)))
+    keys=list(grupos)[:6]
+    rows=[[txt(k,bold) for k in keys]]
+    for i in range(max(1,max(len(grupos[k]) for k in keys))):
+        rows.append([txt(grupos[k][i][0],bold) if i<len(grupos[k]) else txt('—') for k in keys])
+        rows.append([txt(grupos[k][i][1]) if i<len(grupos[k]) else txt('—') for k in keys])
+    story.append(table(rows,[w/6]*6))
+    for t,p in grupos['OTROS']: story.append(table([[txt(p),txt(t)]],[w*.75,w*.25]))
+    story.extend([Spacer(1,24), KeepTogether([table([[txt('FIRMA DEL TRABAJADOR',bold),img(datos.get('firma'),260,75)]],[160,w-160],False),txt('¡¡ LA SEGURIDAD ES PRIMERO !!',bold),Spacer(1,20),table([[img(datos.get('jefe_firma'),190,65),txt(datos.get('fecha'))],[txt('AUTORIZACIÓN RELACIONES LABORALES',bold),txt(datos.get('jefe_usuario'))],[txt(datos.get('jefe_fecha')),txt(datos.get('responsable'))]],[w/2,w/2],False)]),Spacer(1,16),txt('Uso exclusivo por el departamento de Relaciones Laborales:',bold),Spacer(1,8),table([[txt('Motivo / observaciones',bold)],[txt(datos.get('motivo') or datos.get('observaciones'))]],[w])])
+    doc.build(story)
     return buffer.getvalue()
 
 
@@ -777,52 +740,38 @@ def mostrar_acuse(datos):
     datos = dict(datos)
     with conectar() as con:
         jefe = con.execute("SELECT jefe_usuario,jefe_fecha,jefe_firma FROM entregas WHERE id=?", (datos["folio"],)).fetchone()
+    with conectar() as con:
+        grupo = con.execute("SELECT grupo_id FROM vales_detalle WHERE entrega_id=?", (datos["folio"],)).fetchone()
+        if grupo:
+            datos["folio"] = con.execute("SELECT folio FROM vales_grupo WHERE id=?", grupo).fetchone()[0]
+            datos["detalle"] = con.execute("SELECT p.nombre,p.talla,d.cantidad FROM vales_detalle d JOIN prendas p ON p.id=d.prenda_id WHERE d.grupo_id=? ORDER BY p.nombre,p.talla", grupo).fetchall()
     if jefe:
         datos.update(zip(("jefe_usuario","jefe_fecha","jefe_firma"), jefe))
     st.subheader("🧾 Acuse de entrega")
     st.success("✅ La entrega fue registrada y la firma quedó guardada.")
     st.info("♻️ ACUSE DIGITAL: no es necesario imprimir. Puedes conservarlo como registro digital y descargar el PDF solo si necesitas enviarlo o archivarlo.")
 
-    col_izq, col_der = st.columns([1.15, 1])
-
-    with col_izq:
-        st.markdown(f"**Folio:** ENT-{datos['folio']:06d}")
-        st.markdown(f"**Matrícula:** {datos['matricula']}")
-        st.markdown(f"**Empleado:** {datos['nombre']}")
-        st.markdown(f"**Puesto:** {datos['puesto']}")
-        st.markdown(f"**Área:** {datos['area']}")
-        if datos.get("disciplina"):
-            st.markdown(f"**Disciplina:** {datos['disciplina']}")
-        st.markdown(f"**Prenda:** {datos['prenda']}")
-        st.markdown(f"**Talla:** {datos['talla']}")
-        st.markdown(f"**Cantidad:** {datos['cantidad']}")
-        st.markdown(f"**Fecha:** {datos['fecha']}")
-        st.markdown(f"**Responsable:** {datos['responsable']}")
-        if datos.get("observaciones"):
-            st.markdown(f"**Observaciones:** {datos['observaciones']}")
-
-    with col_der:
-        st.markdown("### ✍️ Firma del empleado")
-        if datos.get("firma"):
-            try:
-                from PIL import Image
-                imagen = Image.open(BytesIO(base64.b64decode(datos["firma"])))
-                st.image(imagen, width=420)
-            except Exception:
-                st.info("Firma digital registrada.")
-
-    st.divider()
-    st.markdown("### Firma del jefe autorizador")
-    if datos.get("jefe_firma"):
-        st.write(f"Autorizó: {datos['jefe_usuario']} | {datos['jefe_fecha']}")
-        st.image(BytesIO(base64.b64decode(datos["jefe_firma"])), width=320)
-    else:
-        st.warning("Registro sin firma de autorización del jefe.")
-    st.markdown("### 🧾 Confirmación")
-    st.write("Declaro haber recibido las prendas indicadas anteriormente.")
-
     pdf_bytes = generar_pdf_acuse(datos)
     if pdf_bytes:
+        st.markdown("### Hoja de equipo de seguridad")
+        st.write("**Trabajador:**", datos.get("nombre", "—"))
+        st.write("**Matrícula:**", datos.get("matricula", "—"))
+        st.write("**Puesto / área:**", datos.get("puesto", "—"), datos.get("area", "—"))
+        import pandas as pd
+        detalle = datos.get("detalle") or [(datos.get("prenda"), datos.get("talla"), datos.get("cantidad"))]
+        st.table(pd.DataFrame([(p,t) for p,t,c in detalle], columns=["Prenda", "Talla"]))
+        for col, campo, titulo in zip(st.columns(2), ["firma", "jefe_firma"], ["Firma del trabajador", "Autorización Relaciones Laborales"]):
+            with col:
+                st.markdown("**" + titulo + "**")
+                try:
+                    if datos.get(campo):
+                        st.image(Image.open(BytesIO(base64.b64decode(datos[campo]))), width=220)
+                    else:
+                        st.caption("Sin firma registrada")
+                except Exception:
+                    st.caption("Imagen no disponible")
+        st.caption("Motivo: " + str(datos.get("motivo") or datos.get("observaciones") or "—"))
+        st.caption("Vista previa en pantalla. El PDF conserva el formato institucional original.")
         st.download_button(
             "📄 Descargar PDF (solo si se necesita)",
             data=pdf_bytes,
@@ -886,49 +835,6 @@ def respaldo_automatico():
     return ruta
 
 
-def buscar_asistente(pregunta, rol):
-    """Consultas de solo lectura, parametrizadas y sin servicios externos."""
-    import re
-    q = pregunta.strip()
-    ql = q.casefold()
-    con = conectar()
-    try:
-        if any(w in ql for w in ('matrícula','matricula','trabajador','empleado','persona','expediente','busca','encuentra')):
-            if rol != 'Administrador':
-                return 'La búsqueda de datos personales está disponible únicamente para Administrador.'
-            patron = re.sub(r'(?i)\b(busca|buscar|encuentra|encontrar|la|el|matrícula|matricula|de|del|trabajador|empleado|persona|expediente|por|nombre|cuál|cual|es|quiero|ver)\b', ' ', q)
-            patron = ' '.join(patron.split()).strip(' ?¿')
-            if len(patron) < 2:
-                return 'Indica al menos dos caracteres del nombre o la matrícula. Ejemplo: Busca Juan Pérez.'
-            filas = con.execute('SELECT numero_empleado,nombre,puesto,area,activo FROM empleados WHERE nombre LIKE ? OR numero_empleado LIKE ? ORDER BY activo DESC,nombre LIMIT 10',('%'+patron+'%','%'+patron+'%')).fetchall()
-            if not filas:
-                return 'No encontré coincidencias. Prueba con parte del nombre, apellido o matrícula.'
-            return 'Coincidencias registradas:\n' + '\n'.join(f'- {m} — {n} — {puesto} / {area} — {"Activo" if activo else "Inactivo"}' for m,n,puesto,area,activo in filas)
-        if any(w in ql for w in ('stock','existencia','disponible','inventario','hay ','bota','overall','camisola','pantalón','pantalon')):
-            terminos = ['duramax','petroleras','mr','overall','camisola','pantalón','pantalon','botas']
-            tipo = next((t for t in terminos if t in ql),None)
-            if not tipo:
-                return 'Indica una prenda. Ejemplo: ¿Hay botas DURAMAX número 27?'
-            numeros = re.findall(r'(?<!\d)(?:2[2-9]|3[0-9]|4[0-9]|5[0-2])(?!\d)',ql)
-            talla = numeros[-1] if numeros else None
-            filas = con.execute('SELECT nombre,talla,existencia FROM prendas WHERE activo=1 AND LOWER(nombre) LIKE ? AND (? IS NULL OR talla=?) ORDER BY nombre,talla LIMIT 30',('%'+tipo+'%',talla,talla)).fetchall()
-            if not filas: return 'No hay coincidencias registradas para esa prenda y talla.'
-            return 'Existencias registradas:\n'+'\n'.join(f'- {n}, talla {t}: {e} unidades' for n,t,e in filas)
-        if any(w in ql for w in ('ayuda','cómo','como','instrucciones')):
-            return ("Puedo orientarte: para registrar una entrega utiliza Entregas; para una devolución, "
-                    "Devoluciones; para revisar una prenda, Historial por prenda o Kardex. "
-                    "Para buscar una matrícula, escribe 'Busca' seguido del nombre (solo Administrador).")
-        if any(w in ql for w in ('agotad','bajo stock','stock bajo','abastec')):
-            filas=con.execute("""SELECT nombre,talla,existencia,minimo FROM prendas
-                WHERE activo=1 AND existencia<=minimo ORDER BY existencia,nombre LIMIT 20""").fetchall()
-            return ('Prendas que requieren atención:\\n'+'\\n'.join(
-                f'- {n} talla {t}: {e} disponibles; mínimo {m}' for n,t,e,m in filas)) if filas else 'No hay prendas bajo el mínimo registrado.'
-        if any(w in ql for w in ('solicitud','pendiente')):
-            filas=con.execute("SELECT estado,COUNT(*) FROM solicitudes_almacen GROUP BY estado ORDER BY estado").fetchall()
-            return 'Solicitudes por estado:\n'+'\n'.join(f'- {estado}: {n}' for estado,n in filas) if filas else 'No hay solicitudes registradas.'
-        return 'Puedo buscar matrículas (solo Administrador), consultar existencias de prendas y tallas o resumir estados de solicitudes. No modifico registros desde el chat.'
-    finally:
-        con.close()
 
 
 def excel_historial(df):
@@ -1109,7 +1015,7 @@ if not st.session_state.logged_in:
                 )
 
     with st.expander("¿Olvidaste tu contraseña?"):
-        st.info("Solicita a Administrador un restablecimiento de contraseña. Por seguridad, no se muestra si existe un usuario ni se envían contraseñas por el chatbot.")
+        st.info("Solicita a Administrador un restablecimiento de contraseña. Por seguridad, no se muestra si existe un usuario.")
 
     st.caption("Solicita tus credenciales al responsable del sistema. Cambia las claves iniciales antes de publicar la aplicación.")
 
@@ -1206,7 +1112,7 @@ if rol in ["Administrador", "Almacén"]:
     opciones.append("📝 Bitácora")
 
 if rol in ["Administrador", "Almacén"]:
-    opciones.extend(["🔔 Notificaciones", "📊 Indicadores KPI", "🤖 Asistente TNG 2.0"])
+    opciones.extend(["🔔 Notificaciones", "📊 Indicadores KPI"])
 
 # Navegación compacta: conserva cada módulo y limita las opciones por rol.
 GRUPOS_MENU = {
@@ -1217,7 +1123,6 @@ GRUPOS_MENU = {
     
     
     "🔔 Avisos": ["🔔 Notificaciones"],
-    "🤖 Asistente TNG": ["🤖 Asistente TNG 2.0"],
     "⚙️ Administración": ["🔐 Gestión de contraseñas", "📊 Dashboard", "📊 Indicadores KPI", "📈 Frecuencias", "📑 Reportes", "📝 Bitácora", "⚙️ Motivos de reposición", "💾 Respaldos"],
 }
 # Inventario y sus siete módulos son exclusivos de Administrador.
@@ -1228,8 +1133,8 @@ grupos_visibles = ["🏠 Inicio"] + [
     grupo for grupo, modulos in GRUPOS_MENU.items()
     if grupo != "🏠 Inicio" and any(modulo in opciones for modulo in modulos)
 ]
-st.sidebar.markdown("### TNG")
-st.sidebar.caption("Control de uniformes")
+st.sidebar.markdown("### HUTCHISON PORTS · TNG")
+st.sidebar.caption("Gestión de dotación y trazabilidad")
 # Aplicar navegación solicitada ANTES de instanciar el widget del menú.
 if "tng_grupo_destino" in st.session_state:
     destino = st.session_state.pop("tng_grupo_destino")
@@ -1304,7 +1209,7 @@ if opcion == "__inicio__":
             (date.today().strftime("%Y-%m"),)
         ).fetchone()[0]
         solicitudes_pend = con.execute(
-            "SELECT COUNT(*) FROM solicitudes_almacen WHERE estado='Pendiente'"
+            "SELECT (SELECT COUNT(*) FROM solicitudes_almacen WHERE estado='Pendiente') + (SELECT COUNT(*) FROM vales_grupo WHERE estado='Por autorizar')"
         ).fetchone()[0]
         ultimas_entregas = con.execute("""
             SELECT e.fecha, p.nombre, p.talla, e.cantidad
@@ -1324,7 +1229,7 @@ if opcion == "__inicio__":
             alertas_home = con.execute("""
                 SELECT nombre,talla,existencia,minimo,
                        MAX(minimo-existencia,0) AS faltante
-                FROM prendas WHERE activo=1 AND existencia<minimo
+                FROM prendas WHERE activo=1 AND (existencia<=0 OR existencia<=minimo)
                 ORDER BY faltante DESC, existencia ASC LIMIT 30
             """).fetchall()
 
@@ -1332,7 +1237,7 @@ if opcion == "__inicio__":
                 unsafe_allow_html=True)
     tarjetas = [
         ("Trabajadores activos", trabajadores, "users"),
-        ("Entregas del mes", entregas_mes, "truck"),
+        ("Unidades entregadas del mes", entregas_mes, "truck"),
         ("Solicitudes pendientes", solicitudes_pend, "clipboard"),
     ]
     if rol == "Administrador":
@@ -1344,6 +1249,13 @@ if opcion == "__inicio__":
             unsafe_allow_html=True
         )
     st.caption("Datos calculados de los registros disponibles en la base de datos.")
+    if rol == "Administrador":
+        with conectar() as con:
+            disponibles, bajas, agotadas = con.execute("""SELECT COALESCE(SUM(CASE WHEN existencia>0 AND existencia>minimo THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN existencia>0 AND existencia<=minimo THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN existencia<=0 THEN 1 ELSE 0 END),0) FROM prendas WHERE activo=1""").fetchone()
+        st.markdown('<div class="tng-section-head">Estado del abastecimiento · Inventario base TNG</div>', unsafe_allow_html=True)
+        for col, etiqueta, valor in zip(st.columns(3), ["🟢 Disponibles", "🟡 Stock bajo", "🔴 Agotadas"], [disponibles,bajas,agotadas]):
+            col.metric(etiqueta, valor)
+        st.caption("Indicadores por referencia (prenda y talla), no por unidad.")
 
     st.markdown('<div class="tng-section-head">Accesos rápidos</div>',
                 unsafe_allow_html=True)
@@ -1398,7 +1310,7 @@ if opcion == "__inicio__":
                     use_container_width=True
                 )
             else:
-                st.success("No hay prendas por debajo de su mínimo.")
+                st.success("No hay referencias agotadas ni en su mínimo.")
     else:
         st.info(
             "Vista de Almacén: aquí se muestran entregas y solicitudes. "
@@ -1534,146 +1446,89 @@ elif opcion == "📜 Historial por prenda":
 
 if opcion == "👥 Empleados":
     st.title("👥 Gestión de Trabajadores")
-    st.caption("Dos grupos de uniformes: Beige y Azul. Las matrículas se mantienen únicas en todo el sistema.")
-    tab_beige, tab_azul, pestaña3 = st.tabs([
-        "🟫 Camisola / Pantalón Beige",
-        "🔵 Camisola / Pantalón Azul",
-        "🏷️ Clasificar trabajadores existentes"
-    ])
-
-    for color_uniforme, tab in [("Beige", tab_beige), ("Azul", tab_azul)]:
-        with tab:
-            st.subheader(f"Trabajadores · Uniforme {color_uniforme}")
-            st.caption(f"Registro y consulta exclusivos del grupo {color_uniforme}.")
-            alta, consulta = st.tabs(["➕ Registrar trabajador", "📋 Consultar trabajadores"])
-            with alta:
-                with st.form(f"form_empleado_{color_uniforme}"):
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        numero = st.text_input("Matrícula *", key=f"mat_{color_uniforme}")
-                        nombre = st.text_input("Nombre completo *", key=f"nom_{color_uniforme}")
-                        puesto = st.text_input("Puesto *", key=f"puesto_{color_uniforme}")
-                        area = st.text_input("Área *", key=f"area_{color_uniforme}")
-                        disciplina = st.text_input("Disciplina", key=f"disc_{color_uniforme}")
-                        tipo_trabajador = st.selectbox(
-                            "Tipo de trabajador *",
-                            ["Selecciona un tipo", "Sindicalizado", "Base"],
-                            key=f"tipo_{color_uniforme}"
-                        )
-                    with c2:
-                        tallas = ["", "28", "30", "32", "34", "36", "38", "40",
-                                  "42", "44", "46", "48", "50", "52"]
-                        talla_camisa = st.selectbox(
-                            f"Talla de camisola {color_uniforme.lower()}",
-                            tallas, key=f"camisa_{color_uniforme}"
-                        )
-                        talla_pantalon = st.selectbox(
-                            f"Talla de pantalón {color_uniforme.lower()}",
-                            tallas, key=f"pantalon_{color_uniforme}"
-                        )
-                        fecha_ingreso = st.date_input(
-                            "Fecha de ingreso", key=f"fecha_{color_uniforme}"
-                        )
-                    guardar = st.form_submit_button(
-                        f"💾 Registrar trabajador en {color_uniforme}",
-                        use_container_width=True
-                    )
-                if guardar:
-                    if (not all([numero.strip(), nombre.strip(), puesto.strip(),
-                                 area.strip()])
-                            or tipo_trabajador == "Selecciona un tipo"):
-                        st.error("Completa todos los campos obligatorios.")
-                    else:
-                        try:
-                            with conectar() as con:
-                                con.execute("""
-                                    INSERT INTO empleados
-                                    (numero_empleado, nombre, puesto, area, disciplina,
-                                     talla_camisa, talla_pantalon, fecha_ingreso,
-                                     tipo_trabajador, color_uniforme)
-                                    VALUES (?,?,?,?,?,?,?,?,?,?)
-                                """, (numero.strip(), nombre.strip(), puesto.strip(),
-                                      area.strip(), disciplina.strip(), talla_camisa,
-                                      talla_pantalon, str(fecha_ingreso),
-                                      tipo_trabajador, color_uniforme))
-                            registrar_bitacora(
-                                "Empleados", "Alta de trabajador",
-                                f"Matrícula: {numero.strip()} | Color: {color_uniforme}"
-                            )
-                            st.success(f"Trabajador registrado en {color_uniforme}.")
-                        except sqlite3.IntegrityError:
-                            st.error("La matrícula ya está registrada.")
-                        except sqlite3.Error as exc:
-                            st.error(f"No se pudo registrar: {exc}")
-            with consulta:
-                busqueda = st.text_input(
-                    f"Buscar por matrícula o nombre ({color_uniforme})",
-                    key=f"buscar_{color_uniforme}"
+    alta, consulta = st.tabs(["➕ Registrar trabajador", "📋 Consultar trabajadores"])
+    with alta:
+        with st.form("form_empleado_general"):
+            c1, c2 = st.columns(2)
+            with c1:
+                numero = st.text_input("Matrícula *", key="mat_general")
+                nombre = st.text_input("Nombre completo *", key="nom_general")
+                puesto = st.text_input("Puesto *", key="puesto_general")
+                area = st.text_input("Área *", key="area_general")
+                disciplina = st.text_input("Disciplina", key="disc_general")
+                tipo_trabajador = st.selectbox(
+                    "Tipo de trabajador *",
+                    ["Selecciona un tipo", "Sindicalizado", "Base"],
+                    key="tipo_general"
                 )
-                with conectar() as con:
-                    filas = con.execute("""
-                        SELECT numero_empleado, nombre, puesto, area, disciplina,
-                               tipo_trabajador, talla_camisa, talla_pantalon,
-                               fecha_ingreso
-                        FROM empleados
-                        WHERE activo=1 AND color_uniforme=?
-                          AND (numero_empleado LIKE ? OR nombre LIKE ?)
-                        ORDER BY nombre
-                    """, (color_uniforme, f"%{busqueda.strip()}%",
-                          f"%{busqueda.strip()}%")).fetchall()
-                import pandas as pd
-                df = pd.DataFrame(filas, columns=[
-                    "Matrícula", "Nombre", "Puesto", "Área", "Disciplina",
-                    "Tipo de trabajador", "Talla camisola", "Talla pantalón",
-                    "Fecha ingreso"
-                ])
-                st.dataframe(df, use_container_width=True, hide_index=True)
-                st.caption(f"{len(df)} trabajadores en el grupo {color_uniforme}.")
-                if not df.empty:
-                    st.download_button(
-                        f"⬇️ Exportar trabajadores {color_uniforme} (CSV)",
-                        df.to_csv(index=False).encode("utf-8-sig"),
-                        file_name=f"TNG_Trabajadores_{color_uniforme}.csv",
-                        mime="text/csv", key=f"csv_{color_uniforme}"
-                    )
-
-    with pestaña3:
-        st.subheader("Clasificar trabajadores ya registrados")
-        st.caption("Los registros anteriores se conservan. Puedes asignarles su tipo de trabajador sin volver a capturarlos.")
-        conexion = conectar()
-        trabajadores_clasificar = conexion.execute(
-            "SELECT id, numero_empleado, nombre, COALESCE(tipo_trabajador, 'Sin clasificar') "
-            "FROM empleados WHERE activo = 1 ORDER BY nombre"
-        ).fetchall()
-        conexion.close()
-        if not trabajadores_clasificar:
-            st.info("No hay trabajadores registrados para clasificar.")
-        else:
-            trabajadores_dict = {
-                f"{t[1]} - {t[2]} (actual: {t[3]})": t for t in trabajadores_clasificar
-            }
-            with st.form("form_clasificar_trabajador"):
-                trabajador_key = st.selectbox("Selecciona al trabajador", list(trabajadores_dict.keys()))
-                tipo_nuevo = st.selectbox("Tipo de trabajador", ["Sindicalizado", "Base"])
-                color_nuevo = st.selectbox("Color de uniforme", ["Beige", "Azul", "Sin asignar"])
-                guardar_tipo = st.form_submit_button("💾 Guardar clasificación", use_container_width=True)
-            if guardar_tipo:
-                trabajador = trabajadores_dict[trabajador_key]
-                conexion = conectar()
+            with c2:
+                talla_camisa = ""
+                talla_pantalon = ""
+                fecha_ingreso = st.date_input(
+                    "Fecha de ingreso", key="fecha_general"
+                )
+            guardar = st.form_submit_button(
+                "💾 Registrar trabajador",
+                use_container_width=True
+            )
+        if guardar:
+            if (not all([numero.strip(), nombre.strip(), puesto.strip(),
+                         area.strip()])
+                    or tipo_trabajador == "Selecciona un tipo"):
+                st.error("Completa todos los campos obligatorios.")
+            else:
                 try:
-                    conexion.execute(
-                        "UPDATE empleados SET tipo_trabajador = ?, color_uniforme = ? WHERE id = ?",
-                        (tipo_nuevo, color_nuevo, trabajador[0])
+                    with conectar() as con:
+                        con.execute("""
+                            INSERT INTO empleados
+                            (numero_empleado, nombre, puesto, area, disciplina,
+                             talla_camisa, talla_pantalon, fecha_ingreso,
+                             tipo_trabajador, color_uniforme)
+                            VALUES (?,?,?,?,?,?,?,?,?,?)
+                        """, (numero.strip(), nombre.strip(), puesto.strip(),
+                              area.strip(), disciplina.strip(), talla_camisa,
+                              talla_pantalon, str(fecha_ingreso),
+                              tipo_trabajador, "Sin asignar"))
+                    registrar_bitacora(
+                        "Empleados", "Alta de trabajador",
+                        f"Matrícula: {numero.strip()}"
                     )
-                    conexion.commit()
-                    registrar_bitacora("Empleados", "Clasificación laboral actualizada", f"Matrícula: {trabajador[1]} | Tipo: {tipo_nuevo} | Color: {color_nuevo}")
-                    st.success(f"Se actualizó {trabajador[1]} como {tipo_nuevo}.")
-                    st.rerun()
-                except Exception as exc:
-                    conexion.rollback()
-                    st.error(f"No se pudo actualizar la clasificación: {exc}")
-                finally:
-                    conexion.close()
+                    st.success("Trabajador registrado correctamente.")
+                except sqlite3.IntegrityError:
+                    st.error("La matrícula ya está registrada.")
+                except sqlite3.Error as exc:
+                    st.error(f"No se pudo registrar: {exc}")
+    with consulta:
+        busqueda = st.text_input(
+            "Buscar por matrícula o nombre",
+            key="buscar_general"
+        )
+        with conectar() as con:
+            filas = con.execute("""
+                SELECT numero_empleado, nombre, puesto, area, disciplina,
+                       tipo_trabajador,
+                       fecha_ingreso
+                FROM empleados
+                WHERE activo=1
+                  AND (numero_empleado LIKE ? OR nombre LIKE ?)
+                ORDER BY nombre
+            """, (f"%{busqueda.strip()}%",
+                  f"%{busqueda.strip()}%")).fetchall()
+        import pandas as pd
+        df = pd.DataFrame(filas, columns=[
+            "Matrícula", "Nombre", "Puesto", "Área", "Disciplina",
+            "Tipo de trabajador",
+            "Fecha ingreso"
+        ])
+        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.caption(f"{len(df)} trabajadores registrados.")
+        if not df.empty:
+            st.download_button(
+                "⬇️ Exportar trabajadores (CSV)",
+                df.to_csv(index=False).encode("utf-8-sig"),
+                file_name="TNG_Trabajadores.csv",
+                mime="text/csv", key="csv_general"
+            )
 
 
 # ============================================================
@@ -1686,6 +1541,92 @@ elif opcion == "📨 Solicitudes a Almacén":
     empleados_sol = conexion.execute("SELECT id, numero_empleado, nombre, puesto, area, COALESCE(disciplina, ''), COALESCE(tipo_trabajador, 'Sin clasificar') FROM empleados WHERE activo=1 ORDER BY nombre").fetchall()
     prendas_sol = conexion.execute("SELECT id, nombre, talla, existencia FROM prendas WHERE activo=1 ORDER BY nombre, talla").fetchall()
     conexion.close()
+
+    st.subheader("Vale de varias prendas")
+    if rol == "Administrador" and empleados_sol and prendas_sol:
+        emp_multi = st.selectbox("Trabajador del vale", empleados_sol, format_func=lambda e: f"{e[1]} - {e[2]}", key="multi_emp")
+        catalogo = {p[0]:p for p in prendas_sol}
+        color_multi = st.radio("Color de camisola y pantalón", ["Beige", "Azul"], horizontal=True, key="multi_color")
+        seleccion_multi = []
+        for categoria, prefijos in [("Camisola", ("CAMISOLA",)), ("Pantalón", ("PANTALON", "PANTALÓN")), ("Botas", ("BOTAS",)), ("Overol / Overall", ("OVEROL", "OVERALL"))]:
+            if st.checkbox(categoria, key=f"multi_check_{categoria}"):
+                referencias = [p for p in prendas_sol if p[1].strip().upper().startswith(prefijos)]
+                if categoria in ("Camisola", "Pantalón"):
+                    opciones = [p for p in referencias if color_multi.upper() in p[1].upper()]
+                    genericas = [p for p in referencias if not any(c in p[1].upper() for c in ("BEIGE", "AZUL"))]
+                    if not opciones and genericas:
+                        st.info("Hay referencias sin color registrado. Verifica físicamente el color antes de seleccionarlas; el stock corresponde al catálogo original.")
+                        if st.checkbox(f"Confirmo que la referencia sin color corresponde a {color_multi} ({categoria})", key=f"multi_generica_{categoria}_{color_multi}"):
+                            opciones = genericas
+                        else:
+                            continue
+                else:
+                    opciones = referencias
+                if not opciones:
+                    st.warning(f"No hay referencias registradas para {categoria}.")
+                    continue
+                nombres = sorted({p[1] for p in opciones})
+                nombre_prenda = st.selectbox(f"Modelo / marca de {categoria}", nombres, key=f"multi_modelo_{categoria}_{color_multi}")
+                ids = [p[0] for p in opciones if p[1] == nombre_prenda]
+                elegido = st.selectbox(f"Talla de {categoria}", ids, format_func=lambda i: f"Talla {catalogo[i][2]} | Stock {catalogo[i][3]}", key=f"multi_talla_{categoria}_{nombre_prenda}")
+                seleccion_multi.append(elegido)
+                if catalogo[elegido][3] <= 0:
+                    st.warning(f"{nombre_prenda}: agotado. La entrega quedará bloqueada hasta contar con existencias.")
+        otros = st.multiselect("Otras prendas o tallas (opcional)", [i for i in catalogo if i not in seleccion_multi], format_func=lambda i: f"{catalogo[i][1]} | Talla {catalogo[i][2]} | Stock {catalogo[i][3]}", key="multi_otras")
+        seleccion_multi = list(dict.fromkeys(seleccion_multi + otros))
+        if seleccion_multi:
+            st.caption("Vista previa del vale (sin cantidades ni total)")
+            st.dataframe([{"Prenda": catalogo[i][1], "Talla": catalogo[i][2]} for i in seleccion_multi], hide_index=True)
+        with st.form("multi_nuevo"):
+            cantidades = {i: int(st.number_input(f"Cantidad: {catalogo[i][1]} / {catalogo[i][2]}", min_value=1, step=1, key=f"multi_cant_{i}")) for i in seleccion_multi}
+            motivo_opcion = st.selectbox("Motivo del vale", ["Dotación programada", "Desgaste", "Cambio de talla", "Prenda dañada", "Nuevo ingreso", "Otro"])
+            motivo_extra = st.text_input("Observaciones / otro motivo (opcional)")
+            motivo_multi = motivo_opcion + (f" - {motivo_extra.strip()}" if motivo_extra.strip() else "")
+            if st.form_submit_button("Crear vale para autorizar"):
+                if not cantidades: st.error("Selecciona al menos una prenda.")
+                else:
+                    with conectar() as c:
+                        gid = c.execute("INSERT INTO vales_grupo(empleado_id,estado,motivo) VALUES (?,'Por autorizar',?)", (emp_multi[0],motivo_multi)).lastrowid
+                        c.executemany("INSERT INTO vales_detalle(grupo_id,prenda_id,cantidad) VALUES (?,?,?)", [(gid,i,n) for i,n in cantidades.items()])
+                    st.rerun()
+    with conectar() as c:
+        grupos = c.execute("SELECT g.id,g.empleado_id,g.estado,g.motivo,g.folio,e.nombre FROM vales_grupo g JOIN empleados e ON e.id=g.empleado_id ORDER BY g.id DESC").fetchall()
+    for gid,eid,estado,motivo,folio,nombre in grupos:
+        with st.expander(f"Vale múltiple #{gid} | {nombre} | {estado}"):
+            with conectar() as c:
+                detalle = c.execute("SELECT d.prenda_id,p.nombre,p.talla,d.cantidad,p.existencia FROM vales_detalle d JOIN prendas p ON p.id=d.prenda_id WHERE d.grupo_id=?",(gid,)).fetchall()
+            st.dataframe([{"Prenda":p,"Talla":t,"Cantidad":n,"Stock":stock} for i,p,t,n,stock in detalle],hide_index=True)
+            if (rol == "Administrador" and estado == "Por autorizar") or (rol == "Almacén" and estado == "Autorizado"):
+                st.write("Firma del jefe autorizador" if rol == "Administrador" else "Firma del trabajador")
+                firma_multi = st_canvas(key=f"multi_firma_{gid}_{rol}",width=600,height=180)
+                if st.button("Autorizar vale" if rol == "Administrador" else "Confirmar entrega completa",key=f"multi_confirm_{gid}"):
+                    pix = firma_multi.image_data
+                    firma = firma_a_base64(pix) if pix is not None and np.any(np.asarray(pix)[:,:,:3]<180) else None
+                    if not firma: st.error("Firma obligatoria.")
+                    else:
+                        try:
+                            with conectar() as c:
+                                c.execute("BEGIN IMMEDIATE")
+                                actual = c.execute("SELECT estado,jefe_usuario,jefe_fecha,jefe_firma FROM vales_grupo WHERE id=?",(gid,)).fetchone()
+                                if actual[0]!=estado: raise ValueError("El vale cambió de estado.")
+                                fecha=ahora(); usuario=st.session_state.usuario
+                                if rol == "Administrador":
+                                    c.execute("UPDATE vales_grupo SET estado='Autorizado',jefe_usuario=?,jefe_fecha=?,jefe_firma=? WHERE id=?",(usuario,fecha,firma,gid))
+                                else:
+                                    if not actual[3]: raise ValueError("Falta autorización.")
+                                    folio_nuevo=None
+                                    for pid,_,_,n,_ in detalle:
+                                        if c.execute("UPDATE prendas SET existencia=existencia-? WHERE id=? AND activo=1 AND existencia>=?",(n,pid,n)).rowcount!=1: raise ValueError("Stock insuficiente; no se descontó ninguna prenda.")
+                                        ent=c.execute("INSERT INTO entregas(empleado_id,prenda_id,cantidad,fecha,responsable,acuse,observaciones,firma,firma_fecha,jefe_usuario,jefe_fecha,jefe_firma) VALUES (?,?,?,?,?,1,?,?,?,?,?,?)",(eid,pid,n,fecha,usuario,f"Vale múltiple #{gid}: {motivo}",firma,fecha,*actual[1:])).lastrowid
+                                        if folio_nuevo is None: folio_nuevo=ent
+                                        c.execute("UPDATE vales_detalle SET entrega_id=? WHERE grupo_id=? AND prenda_id=?",(ent,gid,pid))
+                                        c.execute("INSERT INTO movimientos(prenda_id,tipo,cantidad,fecha,usuario,descripcion) VALUES (?,'SALIDA',?,?,?,?)",(pid,n,fecha,usuario,f"Vale múltiple #{gid}"))
+                                    c.execute("UPDATE vales_grupo SET estado='Entregada',folio=? WHERE id=?",(folio_nuevo,gid))
+                            st.rerun()
+                        except Exception as exc: st.error(str(exc))
+            if estado == "Entregada": st.success(f"Acuse ENT-{folio:06d}. Consulta Dotaciones → Acuses y firmas.")
+    st.divider()
+    st.caption("Solicitudes individuales e historial anterior")
 
     if False:  # Solo dos roles habilitados: Administrador y Almacén. Se conserva el historial de solicitudes.
         with st.expander("👤 Crear acceso para otra área"):
@@ -1957,7 +1898,7 @@ elif opcion == "👕 Inventario":
 
         st.subheader("Registrar prenda")
 
-        with st.form("form_prenda"):
+        with st.container(border=True):
 
             col1, col2 = st.columns(2)
 
@@ -1965,6 +1906,10 @@ elif opcion == "👕 Inventario":
 
                 catalogo_prendas = [
                     "Selecciona una prenda",
+                    "CAMISOLA BEIGE",
+                    "PANTALON BEIGE",
+                    "CAMISOLA AZUL",
+                    "PANTALON AZUL",
                     "Overall",
                     "Botas MR",
                     "Botas DURAMAX",
@@ -1986,9 +1931,9 @@ elif opcion == "👕 Inventario":
                     ["Uniforme", "Accesorio"]
                 )
 
-                if seleccion_prenda == "Overall":
+                if seleccion_prenda in ("Overall", "CAMISOLA BEIGE", "PANTALON BEIGE", "CAMISOLA AZUL", "PANTALON AZUL"):
                     talla = st.selectbox(
-                        "Talla de overall *",
+                        "Talla de prenda *",
                         ["Selecciona una talla"] + [str(n) for n in range(28, 53, 2)]
                     )
                 elif seleccion_prenda in ("Botas MR", "Botas DURAMAX", "Botas PETROLERAS"):
@@ -2015,7 +1960,7 @@ elif opcion == "👕 Inventario":
                     step=1
                 )
 
-            guardar = st.form_submit_button(
+            guardar = st.button(
                 "💾 Guardar prenda",
                 use_container_width=True
             )
@@ -2141,10 +2086,7 @@ elif opcion == "👕 Inventario":
 
     with pestaña3:
         st.subheader("📋 Inventario base TNG")
-        st.caption(
-            "Catálogo inicial transcrito de las dos imágenes proporcionadas. "
-            "El semáforo usa verde (20 o más), amarillo (10 a 19) y rojo (menos de 10)."
-        )
+        st.caption("Existencias reales de la base de datos TNG. Se actualizan al confirmar cada entrega, entrada o devolución.")
 
         inventario_base_tng = [
             # Camisolas
@@ -2192,26 +2134,17 @@ elif opcion == "👕 Inventario":
 
         import pandas as pd
 
-        df_base = pd.DataFrame(
-            inventario_base_tng,
-            columns=["Artículo", "Talla", "Stock actual"]
-        )
-        df_base["Estado"] = df_base["Stock actual"].apply(
-            lambda n: "🟢 Suficiente" if n >= 20 else (
-                "🟡 Bajo" if n >= 10 else "🔴 Crítico"
-            )
-        )
+        with conectar() as con:
+            df_base = pd.read_sql_query("SELECT nombre AS Artículo, talla AS Talla, existencia AS [Stock actual], minimo AS [Mínimo] FROM prendas WHERE activo=1 ORDER BY nombre, CAST(talla AS INTEGER), talla", con)
+        df_base["Estado"] = df_base.apply(lambda r: "🔴 Agotado" if r["Stock actual"] <= 0 else ("🟡 Bajo" if r["Stock actual"] <= r["Mínimo"] else "🟢 Suficiente"), axis=1) if not df_base.empty else pd.Series(dtype=str)
 
-        def colorear_stock(valor):
-            if valor >= 20:
-                return "background-color: #16a34a; color: white; font-weight: 700"
-            if valor >= 10:
-                return "background-color: #facc15; color: #172b3a; font-weight: 700"
-            return "background-color: #dc2626; color: white; font-weight: 700"
+        def colorear_fila(fila):
+            color = "#dc2626" if fila["Stock actual"] <= 0 else ("#facc15" if fila["Stock actual"] <= fila["Mínimo"] else "#16a34a")
+            return [f"background-color: {color}; color: {'#172b3a' if color == '#facc15' else 'white'}; font-weight: 700" if c == "Stock actual" else "" for c in fila.index]
 
         estilo_inventario_base = (
             df_base.style
-            .map(colorear_stock, subset=["Stock actual"])
+            .apply(colorear_fila, axis=1)
             .set_table_styles([
                 {
                     "selector": "th",
@@ -2251,9 +2184,9 @@ elif opcion == "👕 Inventario":
         )
 
         total_unidades_base = int(df_base["Stock actual"].sum())
-        criticos_base = int((df_base["Stock actual"] < 10).sum())
-        bajos_base = int(df_base["Stock actual"].between(10, 19).sum())
-        suficientes_base = int((df_base["Stock actual"] >= 20).sum())
+        criticos_base = int((df_base["Stock actual"] <= 0).sum())
+        bajos_base = int(((df_base["Stock actual"] > 0) & (df_base["Stock actual"] <= df_base["Mínimo"])).sum())
+        suficientes_base = int((df_base["Stock actual"] > df_base["Mínimo"]).sum())
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Referencias", len(df_base))
         k2.metric("Unidades en base", total_unidades_base)
@@ -2315,7 +2248,7 @@ elif opcion == "👕 Inventario":
 
     with pestaña4:
         st.subheader("🆕 Stock de uniformes nuevos")
-        st.caption("Datos transcritos del archivo STOCK UNIFORMES NUEVOS.xlsx. Las cantidades en cero se conservan como cero.")
+        st.caption("Referencia histórica del Excel; no es un inventario independiente ni se descuenta de esta tabla.")
         import pandas as pd
         stock_nuevo = [('CAMISOLA BEIGE', '28', 15), ('CAMISOLA BEIGE', '30', 85), ('CAMISOLA BEIGE', '32', 72), ('CAMISOLA BEIGE', '34', 68), ('CAMISOLA BEIGE', '36', 0), ('CAMISOLA BEIGE', '38', 0), ('CAMISOLA BEIGE', '40', 34), ('CAMISOLA BEIGE', '42', 39), ('CAMISOLA BEIGE', '44', 52), ('CAMISOLA BEIGE', '46', 23), ('CAMISOLA BEIGE', '48', 29), ('CAMISOLA BEIGE', '50', 12), ('CAMISOLA BEIGE', '52', 20), ('PANTALON BEIGE', '28', 4), ('PANTALON BEIGE', '30', 2), ('PANTALON BEIGE', '32', 28), ('PANTALON BEIGE', '34', 75), ('PANTALON BEIGE', '36', 35), ('PANTALON BEIGE', '38', 41), ('PANTALON BEIGE', '40', 69), ('PANTALON BEIGE', '42', 42), ('PANTALON BEIGE', '44', 50), ('PANTALON BEIGE', '46', 35), ('PANTALON BEIGE', '48', 64), ('PANTALON BEIGE', '50', 4), ('PANTALON BEIGE', '52', 0), ('CAMISOLA AZUL', '28', 25), ('CAMISOLA AZUL', '30', 37), ('CAMISOLA AZUL', '32', 33), ('CAMISOLA AZUL', '34', 41), ('CAMISOLA AZUL', '36', 34), ('CAMISOLA AZUL', '38', 45), ('CAMISOLA AZUL', '40', 42), ('CAMISOLA AZUL', '42', 43), ('CAMISOLA AZUL', '44', 28), ('CAMISOLA AZUL', '46', 21), ('CAMISOLA AZUL', '48', 25), ('CAMISOLA AZUL', '50', 25), ('PANTALON AZUL', '28', 38), ('PANTALON AZUL', '30', 33), ('PANTALON AZUL', '32', 48), ('PANTALON AZUL', '34', 35), ('PANTALON AZUL', '36', 55), ('PANTALON AZUL', '38', 53), ('PANTALON AZUL', '40', 50), ('PANTALON AZUL', '42', 52), ('PANTALON AZUL', '44', 26), ('PANTALON AZUL', '46', 10), ('PANTALON AZUL', '48', 7), ('PANTALON AZUL', '50', 0), ('OVERALL', '28', 11), ('OVERALL', '30', 13), ('OVERALL', '32', 9), ('OVERALL', '34', 18), ('OVERALL', '36', 17), ('OVERALL', '38', 15), ('OVERALL', '40', 18), ('OVERALL', '42', 20), ('OVERALL', '44', 10), ('OVERALL', '46', 4), ('OVERALL', '48', 4), ('OVERALL', '50', 0), ('BOTAS MR', '22', 10), ('BOTAS MR', '23', 14), ('BOTAS MR', '24', 13), ('BOTAS MR', '25', 41), ('BOTAS MR', '26', 49), ('BOTAS MR', '27', 23), ('BOTAS MR', '28', 31), ('BOTAS MR', '29', 27), ('BOTAS MR', '30', 4), ('BOTAS MR', '31', 13)]
         df_nuevo = pd.DataFrame(stock_nuevo, columns=["Artículo", "Talla", "Stock en Excel"])
@@ -2328,57 +2261,7 @@ elif opcion == "👕 Inventario":
                            df_nuevo.to_csv(index=False).encode("utf-8-sig"),
                            file_name="TNG_stock_uniformes_nuevos.csv", mime="text/csv",
                            key="descarga_stock_nuevo")
-        with conectar() as con:
-            existentes_nuevos = {(nombre, talla): existencia for nombre,talla,existencia in
-                                 con.execute("SELECT nombre,talla,existencia FROM prendas").fetchall()}
-        diferencias = [(n,t,q,existentes_nuevos[(n,t)]) for n,t,q in stock_nuevo
-                       if (n,t) in existentes_nuevos and existentes_nuevos[(n,t)] != q]
-        nuevos = sum((n,t) not in existentes_nuevos for n,t,q in stock_nuevo)
-        st.info(f"Se agregarían {nuevos} referencias nuevas. Hay {len(diferencias)} referencias existentes con cantidades distintas.")
-        modo_stock = st.radio("¿Cómo deseas integrar el archivo?", [
-            "Agregar únicamente referencias nuevas (recomendado)",
-            "Sincronizar también las cantidades de referencias existentes"
-        ], key="modo_stock_nuevo")
-        if modo_stock.startswith("Sincronizar"):
-            st.warning("Sincronizar cambia el stock registrado, pero NO genera movimientos de entrada/salida. "
-                       "Úsalo solo si el Excel representa un conteo físico validado.")
-            if diferencias:
-                st.dataframe(pd.DataFrame(diferencias,
-                    columns=["Artículo", "Talla", "Stock en Excel", "Stock actual en app"]),
-                    hide_index=True, use_container_width=True)
-        confirmar_stock = st.checkbox("He revisado las cantidades y autorizo la carga de este archivo.",
-                                      key="confirmar_stock_nuevo")
-        if st.button("📥 Aplicar stock nuevo", type="primary", use_container_width=True,
-                     disabled=not confirmar_stock, key="aplicar_stock_nuevo"):
-            agregados = actualizados = conservados = 0
-            con = conectar()
-            try:
-                con.execute("BEGIN IMMEDIATE")
-                for nombre, talla, cantidad in stock_nuevo:
-                    actual = con.execute("SELECT id, existencia FROM prendas WHERE nombre=? AND talla=?",
-                                         (nombre, talla)).fetchone()
-                    if actual is None:
-                        con.execute("INSERT INTO prendas (nombre,tipo,talla,existencia,minimo,activo) "
-                                    "VALUES (?, 'Uniforme', ?, ?, 10, 1)",
-                                    (nombre,talla,cantidad))
-                        agregados += 1
-                    elif modo_stock.startswith("Sincronizar") and actual[1] != cantidad:
-                        con.execute("UPDATE prendas SET existencia=? WHERE id=?", (cantidad,actual[0]))
-                        actualizados += 1
-                    else:
-                        conservados += 1
-                con.commit()
-            except Exception as error:
-                con.rollback()
-                st.error(f"No se aplicó la carga: {error}")
-            else:
-                registrar_bitacora("Inventario", "Carga stock uniformes nuevos",
-                    f"Agregados: {agregados}; actualizados: {actualizados}; conservados: {conservados}")
-                st.success(f"Carga terminada: {agregados} agregados, {actualizados} actualizados, "
-                           f"{conservados} conservados.")
-                st.rerun()
-            finally:
-                con.close()
+        st.info("Consulta histórica solamente. Registra entradas y ajustes en el inventario central; este archivo no puede sobrescribir las existencias.")
 
 
 # ============================================================
@@ -2499,6 +2382,7 @@ elif opcion == "✍️ Acuses y firmas":
         FROM entregas en
         INNER JOIN empleados e ON en.empleado_id = e.id
         INNER JOIN prendas p ON en.prenda_id = p.id
+        WHERE en.id NOT IN (SELECT d.entrega_id FROM vales_detalle d JOIN vales_grupo g ON g.id=d.grupo_id WHERE d.entrega_id IS NOT NULL AND d.entrega_id != g.folio)
         ORDER BY en.fecha DESC
     """)
     filas = cursor.fetchall()
@@ -3900,20 +3784,6 @@ elif opcion == "📊 Indicadores KPI":
     c4.metric('Solicitudes abiertas',pendientes);c5.metric('Unidades entregadas (histórico)',entregadas);c6.metric('Solicitudes completadas',f'{completas}/{total}')
     st.metric('Porcentaje de solicitudes completadas',f'{(100*completas/total):.1f}%' if total else 'Sin datos')
     st.caption('Los KPI se calculan a partir de los registros de la base de datos; no son valores simulados.')
-
-elif opcion == "🤖 Asistente TNG 2.0":
-    st.title('🤖 Asistente TNG')
-    st.caption('Asistente local de consulta. No usa IA externa, no modifica registros y no inventa matrículas.')
-    if 'tng_chat' not in st.session_state: st.session_state.tng_chat=[]
-    for pregunta,respuesta in st.session_state.tng_chat:
-        with st.chat_message('user'): st.write(pregunta)
-        with st.chat_message('assistant'): st.markdown(respuesta)
-    pregunta=st.chat_input('Ejemplo: Busca Juan Pérez / ¿Hay botas DURAMAX 27?')
-    if pregunta:
-        respuesta=buscar_asistente(pregunta,rol)
-        st.session_state.tng_chat.append((pregunta,respuesta))
-        with st.chat_message('user'): st.write(pregunta)
-        with st.chat_message('assistant'): st.markdown(respuesta)
 
 # ============================================================
 # BITÁCORA
