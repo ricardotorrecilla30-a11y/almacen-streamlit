@@ -373,266 +373,273 @@ def hash_password(password):
 
 def inicializar_bd():
     conexion = conectar()
-    cursor = conexion.cursor()
+    try:
+        # Serializar las migraciones antes de consultar el esquema.
+        conexion.execute("BEGIN IMMEDIATE")
+        cursor = conexion.cursor()
 
-    # Usuarios
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS usuarios (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            usuario TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL,
-            rol TEXT NOT NULL,
-            activo INTEGER DEFAULT 1
-        )
-    """)
-
-    # Empleados
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS empleados (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            numero_empleado TEXT UNIQUE NOT NULL,
-            nombre TEXT NOT NULL,
-            puesto TEXT NOT NULL,
-            area TEXT NOT NULL,
-            talla_camisa TEXT,
-            talla_pantalon TEXT,
-            fecha_ingreso TEXT,
-            activo INTEGER DEFAULT 1
-        )
-    """)
-
-    # Prendas / inventario
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS prendas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nombre TEXT NOT NULL,
-            tipo TEXT NOT NULL,
-            talla TEXT NOT NULL,
-            existencia INTEGER DEFAULT 0,
-            minimo INTEGER DEFAULT 0,
-            stock_seguridad INTEGER DEFAULT 0,
-            proveedor TEXT,
-            activo INTEGER DEFAULT 1,
-            UNIQUE(nombre, talla)
-        )
-    """)
-
-    # Matriz de dotación
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS dotaciones (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            puesto TEXT NOT NULL,
-            prenda_id INTEGER NOT NULL,
-            cantidad INTEGER NOT NULL,
-            frecuencia TEXT NOT NULL,
-            observaciones TEXT,
-            FOREIGN KEY(prenda_id) REFERENCES prendas(id)
-        )
-    """)
-
-    # Entregas
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS entregas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            empleado_id INTEGER NOT NULL,
-            prenda_id INTEGER NOT NULL,
-            cantidad INTEGER NOT NULL,
-            fecha TEXT NOT NULL,
-            responsable TEXT NOT NULL,
-            acuse INTEGER DEFAULT 1,
-            observaciones TEXT,
-            FOREIGN KEY(empleado_id) REFERENCES empleados(id),
-            FOREIGN KEY(prenda_id) REFERENCES prendas(id)
-        )
-    """)
-
-    # Compatibilidad con bases existentes: agregar campos de firma si faltan.
-    columnas_entregas = [fila[1] for fila in cursor.execute(
-        "PRAGMA table_info(entregas)"
-    ).fetchall()]
-
-    if "firma" not in columnas_entregas:
-        cursor.execute("ALTER TABLE entregas ADD COLUMN firma TEXT")
-
-    if "firma_fecha" not in columnas_entregas:
-        cursor.execute("ALTER TABLE entregas ADD COLUMN firma_fecha TEXT")
-
-    for campo in ("jefe_usuario", "jefe_fecha", "jefe_firma"):
-        if campo not in columnas_entregas:
-            cursor.execute(f"ALTER TABLE entregas ADD COLUMN {campo} TEXT")
-
-    columnas_empleados = [fila[1] for fila in cursor.execute(
-        "PRAGMA table_info(empleados)"
-    ).fetchall()]
-    if "disciplina" not in columnas_empleados:
-        cursor.execute("ALTER TABLE empleados ADD COLUMN disciplina TEXT DEFAULT ''")
-    if "tipo_trabajador" not in columnas_empleados:
-        # Los registros anteriores quedan sin clasificar; no se supone su régimen laboral.
-        cursor.execute("ALTER TABLE empleados ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Sin clasificar'")
-    if "color_uniforme" not in columnas_empleados:
-        cursor.execute("ALTER TABLE empleados ADD COLUMN color_uniforme TEXT DEFAULT 'Sin asignar'")
-
-
-    columnas_dotaciones = [fila[1] for fila in cursor.execute(
-        "PRAGMA table_info(dotaciones)"
-    ).fetchall()]
-    if "tipo_trabajador" not in columnas_dotaciones:
-        # Las reglas anteriores siguen aplicando a todos hasta que se clasifiquen.
-        cursor.execute("ALTER TABLE dotaciones ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Todos'")
-
-    # Reposiciones
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS reposiciones (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            empleado_id INTEGER NOT NULL,
-            prenda_id INTEGER NOT NULL,
-            cantidad INTEGER NOT NULL,
-            motivo TEXT NOT NULL,
-            fecha_solicitud TEXT NOT NULL,
-            fecha_entrega TEXT,
-            autorizado_por TEXT,
-            entregado_por TEXT,
-            estado TEXT DEFAULT 'Pendiente',
-            observaciones TEXT,
-            FOREIGN KEY(empleado_id) REFERENCES empleados(id),
-            FOREIGN KEY(prenda_id) REFERENCES prendas(id)
-        )
-    """)
-
-    # Movimientos / auditoría
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS movimientos (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            prenda_id INTEGER NOT NULL,
-            tipo TEXT NOT NULL,
-            cantidad INTEGER NOT NULL,
-            fecha TEXT NOT NULL,
-            usuario TEXT NOT NULL,
-            descripcion TEXT,
-            FOREIGN KEY(prenda_id) REFERENCES prendas(id)
-        )
-    """)
-
-    # Bitácora de acciones del sistema
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS bitacora (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            fecha TEXT NOT NULL,
-            usuario TEXT NOT NULL,
-            rol TEXT,
-            modulo TEXT NOT NULL,
-            accion TEXT NOT NULL,
-            detalle TEXT
-        )
-    """)
-
-    # Solicitudes coordinadas: tabla nueva; no altera registros anteriores.
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS solicitudes_almacen (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            empleado_id INTEGER NOT NULL,
-            prenda_id INTEGER NOT NULL,
-            cantidad INTEGER NOT NULL CHECK(cantidad > 0),
-            motivo TEXT NOT NULL,
-            observaciones TEXT,
-            fecha_solicitud TEXT NOT NULL,
-            solicitado_por TEXT NOT NULL,
-            estado TEXT NOT NULL DEFAULT 'Pendiente',
-            revisado_por TEXT,
-            fecha_revision TEXT,
-            respuesta TEXT,
-            entregado_por TEXT,
-            fecha_entrega TEXT,
-            entrega_id INTEGER UNIQUE,
-            FOREIGN KEY(empleado_id) REFERENCES empleados(id),
-            FOREIGN KEY(prenda_id) REFERENCES prendas(id),
-            FOREIGN KEY(entrega_id) REFERENCES entregas(id)
-        )
-    """)
-
-    cursor.execute("""CREATE TABLE IF NOT EXISTS vales_grupo (
-        id INTEGER PRIMARY KEY, empleado_id INTEGER NOT NULL, estado TEXT NOT NULL,
-        motivo TEXT, jefe_usuario TEXT, jefe_fecha TEXT, jefe_firma TEXT, folio INTEGER UNIQUE)""")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS vales_detalle (
-        grupo_id INTEGER NOT NULL, prenda_id INTEGER NOT NULL, cantidad INTEGER NOT NULL CHECK(cantidad>0),
-        entrega_id INTEGER UNIQUE, PRIMARY KEY(grupo_id,prenda_id))""")
-    # Migraciones aditivas: las cuentas y solicitudes anteriores se conservan.
-    columnas_usuario = [r[1] for r in cursor.execute("PRAGMA table_info(usuarios)").fetchall()]
-    if "area" not in columnas_usuario:
-        cursor.execute("ALTER TABLE usuarios ADD COLUMN area TEXT DEFAULT ''")
-    columnas_sol = [r[1] for r in cursor.execute("PRAGMA table_info(solicitudes_almacen)").fetchall()]
-    if "area_solicitante" not in columnas_sol:
-        cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN area_solicitante TEXT DEFAULT ''")
-    if "autorizado_por" not in columnas_sol:
-        cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN autorizado_por TEXT")
-    if "fecha_autorizacion" not in columnas_sol:
-        cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN fecha_autorizacion TEXT")
-
-    # Nuevas funciones: migraciones aditivas, sin borrar información anterior.
-    columnas_sol = {r[1] for r in cursor.execute("PRAGMA table_info(solicitudes_almacen)")}
-    if "cantidad_entregada" not in columnas_sol:
-        cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN cantidad_entregada INTEGER NOT NULL DEFAULT 0")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS solicitudes_entregas_parciales (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, solicitud_id INTEGER NOT NULL,
-        entrega_id INTEGER NOT NULL UNIQUE, cantidad INTEGER NOT NULL CHECK(cantidad > 0),
-        fecha TEXT NOT NULL, usuario TEXT NOT NULL,
-        FOREIGN KEY(solicitud_id) REFERENCES solicitudes_almacen(id),
-        FOREIGN KEY(entrega_id) REFERENCES entregas(id))""")
-    # Reconciliar entregas anteriores asociadas a solicitudes; no duplicarlas.
-    cursor.execute("""UPDATE solicitudes_almacen SET cantidad_entregada = cantidad
-        WHERE estado='Entregada' AND entrega_id IS NOT NULL AND cantidad_entregada=0""")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS devoluciones (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
-        prenda_id INTEGER NOT NULL, cantidad INTEGER NOT NULL CHECK(cantidad > 0),
-        fecha TEXT NOT NULL, motivo TEXT NOT NULL, condicion TEXT NOT NULL,
-        reintegrada INTEGER NOT NULL DEFAULT 0, usuario TEXT NOT NULL, observaciones TEXT,
-        FOREIGN KEY(empleado_id) REFERENCES empleados(id), FOREIGN KEY(prenda_id) REFERENCES prendas(id))""")
-
-    # Ampliaciones aditivas: no se eliminan registros históricos.
-    cursor.execute("""CREATE TABLE IF NOT EXISTS cambios_talla (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
-        campo TEXT NOT NULL, anterior TEXT, nueva TEXT NOT NULL,
-        motivo TEXT NOT NULL, fecha TEXT NOT NULL, usuario TEXT NOT NULL,
-        FOREIGN KEY(empleado_id) REFERENCES empleados(id))""")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS bajas_trabajadores (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
-        fecha TEXT NOT NULL, motivo TEXT NOT NULL, usuario TEXT NOT NULL,
-        FOREIGN KEY(empleado_id) REFERENCES empleados(id))""")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS catalogo_motivos_reposicion (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, motivo TEXT NOT NULL UNIQUE,
-        activo INTEGER NOT NULL DEFAULT 1)""")
-    for motivo in ('Desgaste','Daño','Cambio de talla','Cambio de puesto','Pérdida','Otro'):
-        cursor.execute('INSERT OR IGNORE INTO catalogo_motivos_reposicion(motivo) VALUES (?)',(motivo,))
-
-    # Migraciones adicionales: recuperación, firmas de autorización y concurrencia.
-    cursor.execute("""CREATE TABLE IF NOT EXISTS autorizaciones_firmadas (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, solicitud_id INTEGER NOT NULL UNIQUE,
-        usuario TEXT NOT NULL, fecha TEXT NOT NULL, firma TEXT NOT NULL,
-        comentario TEXT, FOREIGN KEY(solicitud_id) REFERENCES solicitudes_almacen(id))""")
-    cursor.execute("""CREATE TABLE IF NOT EXISTS restablecimientos_clave (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, fecha TEXT NOT NULL,
-        autorizado_por TEXT NOT NULL, debe_cambiar INTEGER NOT NULL DEFAULT 1)""")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_movimientos_prenda_fecha ON movimientos(prenda_id,fecha)")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitudes_estado ON solicitudes_almacen(estado)")
-
-    # Usuarios iniciales para demostración
-    usuarios_iniciales = [
-        ("admin", "admin123", "Administrador"),
-        ("almacen", "almacen123", "Almacén")
-    ]
-
-    for usuario, password, rol in usuarios_iniciales:
+        # Usuarios
         cursor.execute("""
-            INSERT OR IGNORE INTO usuarios
-            (usuario, password, rol)
-            VALUES (?, ?, ?)
-        """, (usuario, hash_password(password), rol))
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                rol TEXT NOT NULL,
+                activo INTEGER DEFAULT 1
+            )
+        """)
 
-    # Migración de roles de instalaciones anteriores, sin borrar registros históricos.
-    cursor.execute("UPDATE usuarios SET rol = 'Administrador' WHERE rol = 'Relaciones Laborales'")
-    cursor.execute("UPDATE usuarios SET activo = 0 WHERE rol IN ('RRHH', 'Recursos Humanos', 'Solicitante de área')")
-    conexion.commit()
-    conexion.close()
+        # Empleados
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS empleados (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                numero_empleado TEXT UNIQUE NOT NULL,
+                nombre TEXT NOT NULL,
+                puesto TEXT NOT NULL,
+                area TEXT NOT NULL,
+                talla_camisa TEXT,
+                talla_pantalon TEXT,
+                fecha_ingreso TEXT,
+                activo INTEGER DEFAULT 1
+            )
+        """)
+
+        # Prendas / inventario
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS prendas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                talla TEXT NOT NULL,
+                existencia INTEGER DEFAULT 0,
+                minimo INTEGER DEFAULT 0,
+                stock_seguridad INTEGER DEFAULT 0,
+                proveedor TEXT,
+                activo INTEGER DEFAULT 1,
+                UNIQUE(nombre, talla)
+            )
+        """)
+
+        # Matriz de dotación
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS dotaciones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                puesto TEXT NOT NULL,
+                prenda_id INTEGER NOT NULL,
+                cantidad INTEGER NOT NULL,
+                frecuencia TEXT NOT NULL,
+                observaciones TEXT,
+                FOREIGN KEY(prenda_id) REFERENCES prendas(id)
+            )
+        """)
+
+        # Entregas
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS entregas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                empleado_id INTEGER NOT NULL,
+                prenda_id INTEGER NOT NULL,
+                cantidad INTEGER NOT NULL,
+                fecha TEXT NOT NULL,
+                responsable TEXT NOT NULL,
+                acuse INTEGER DEFAULT 1,
+                observaciones TEXT,
+                FOREIGN KEY(empleado_id) REFERENCES empleados(id),
+                FOREIGN KEY(prenda_id) REFERENCES prendas(id)
+            )
+        """)
+
+        # Compatibilidad con bases existentes: agregar campos de firma si faltan.
+        columnas_entregas = [fila[1] for fila in cursor.execute(
+            "PRAGMA table_info(entregas)"
+        ).fetchall()]
+
+        if "firma" not in columnas_entregas:
+            cursor.execute("ALTER TABLE entregas ADD COLUMN firma TEXT")
+
+        if "firma_fecha" not in columnas_entregas:
+            cursor.execute("ALTER TABLE entregas ADD COLUMN firma_fecha TEXT")
+
+        for campo in ("jefe_usuario", "jefe_fecha", "jefe_firma"):
+            if campo not in columnas_entregas:
+                cursor.execute(f"ALTER TABLE entregas ADD COLUMN {campo} TEXT")
+
+        columnas_empleados = [fila[1] for fila in cursor.execute(
+            "PRAGMA table_info(empleados)"
+        ).fetchall()]
+        if "disciplina" not in columnas_empleados:
+            cursor.execute("ALTER TABLE empleados ADD COLUMN disciplina TEXT DEFAULT ''")
+        if "tipo_trabajador" not in columnas_empleados:
+            # Los registros anteriores quedan sin clasificar; no se supone su régimen laboral.
+            cursor.execute("ALTER TABLE empleados ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Sin clasificar'")
+        if "color_uniforme" not in columnas_empleados:
+            cursor.execute("ALTER TABLE empleados ADD COLUMN color_uniforme TEXT DEFAULT 'Sin asignar'")
+
+
+        columnas_dotaciones = [fila[1] for fila in cursor.execute(
+            "PRAGMA table_info(dotaciones)"
+        ).fetchall()]
+        if "tipo_trabajador" not in columnas_dotaciones:
+            # Las reglas anteriores siguen aplicando a todos hasta que se clasifiquen.
+            cursor.execute("ALTER TABLE dotaciones ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Todos'")
+
+        # Reposiciones
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS reposiciones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                empleado_id INTEGER NOT NULL,
+                prenda_id INTEGER NOT NULL,
+                cantidad INTEGER NOT NULL,
+                motivo TEXT NOT NULL,
+                fecha_solicitud TEXT NOT NULL,
+                fecha_entrega TEXT,
+                autorizado_por TEXT,
+                entregado_por TEXT,
+                estado TEXT DEFAULT 'Pendiente',
+                observaciones TEXT,
+                FOREIGN KEY(empleado_id) REFERENCES empleados(id),
+                FOREIGN KEY(prenda_id) REFERENCES prendas(id)
+            )
+        """)
+
+        # Movimientos / auditoría
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS movimientos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                prenda_id INTEGER NOT NULL,
+                tipo TEXT NOT NULL,
+                cantidad INTEGER NOT NULL,
+                fecha TEXT NOT NULL,
+                usuario TEXT NOT NULL,
+                descripcion TEXT,
+                FOREIGN KEY(prenda_id) REFERENCES prendas(id)
+            )
+        """)
+
+        # Bitácora de acciones del sistema
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bitacora (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha TEXT NOT NULL,
+                usuario TEXT NOT NULL,
+                rol TEXT,
+                modulo TEXT NOT NULL,
+                accion TEXT NOT NULL,
+                detalle TEXT
+            )
+        """)
+
+        # Solicitudes coordinadas: tabla nueva; no altera registros anteriores.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS solicitudes_almacen (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                empleado_id INTEGER NOT NULL,
+                prenda_id INTEGER NOT NULL,
+                cantidad INTEGER NOT NULL CHECK(cantidad > 0),
+                motivo TEXT NOT NULL,
+                observaciones TEXT,
+                fecha_solicitud TEXT NOT NULL,
+                solicitado_por TEXT NOT NULL,
+                estado TEXT NOT NULL DEFAULT 'Pendiente',
+                revisado_por TEXT,
+                fecha_revision TEXT,
+                respuesta TEXT,
+                entregado_por TEXT,
+                fecha_entrega TEXT,
+                entrega_id INTEGER UNIQUE,
+                FOREIGN KEY(empleado_id) REFERENCES empleados(id),
+                FOREIGN KEY(prenda_id) REFERENCES prendas(id),
+                FOREIGN KEY(entrega_id) REFERENCES entregas(id)
+            )
+        """)
+
+        cursor.execute("""CREATE TABLE IF NOT EXISTS vales_grupo (
+            id INTEGER PRIMARY KEY, empleado_id INTEGER NOT NULL, estado TEXT NOT NULL,
+            motivo TEXT, jefe_usuario TEXT, jefe_fecha TEXT, jefe_firma TEXT, folio INTEGER UNIQUE)""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS vales_detalle (
+            grupo_id INTEGER NOT NULL, prenda_id INTEGER NOT NULL, cantidad INTEGER NOT NULL CHECK(cantidad>0),
+            entrega_id INTEGER UNIQUE, PRIMARY KEY(grupo_id,prenda_id))""")
+        # Migraciones aditivas: las cuentas y solicitudes anteriores se conservan.
+        columnas_usuario = [r[1] for r in cursor.execute("PRAGMA table_info(usuarios)").fetchall()]
+        if "area" not in columnas_usuario:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN area TEXT DEFAULT ''")
+        columnas_sol = [r[1] for r in cursor.execute("PRAGMA table_info(solicitudes_almacen)").fetchall()]
+        if "area_solicitante" not in columnas_sol:
+            cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN area_solicitante TEXT DEFAULT ''")
+        if "autorizado_por" not in columnas_sol:
+            cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN autorizado_por TEXT")
+        if "fecha_autorizacion" not in columnas_sol:
+            cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN fecha_autorizacion TEXT")
+
+        # Nuevas funciones: migraciones aditivas, sin borrar información anterior.
+        columnas_sol = {r[1] for r in cursor.execute("PRAGMA table_info(solicitudes_almacen)")}
+        if "cantidad_entregada" not in columnas_sol:
+            cursor.execute("ALTER TABLE solicitudes_almacen ADD COLUMN cantidad_entregada INTEGER NOT NULL DEFAULT 0")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS solicitudes_entregas_parciales (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, solicitud_id INTEGER NOT NULL,
+            entrega_id INTEGER NOT NULL UNIQUE, cantidad INTEGER NOT NULL CHECK(cantidad > 0),
+            fecha TEXT NOT NULL, usuario TEXT NOT NULL,
+            FOREIGN KEY(solicitud_id) REFERENCES solicitudes_almacen(id),
+            FOREIGN KEY(entrega_id) REFERENCES entregas(id))""")
+        # Reconciliar entregas anteriores asociadas a solicitudes; no duplicarlas.
+        cursor.execute("""UPDATE solicitudes_almacen SET cantidad_entregada = cantidad
+            WHERE estado='Entregada' AND entrega_id IS NOT NULL AND cantidad_entregada=0""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS devoluciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
+            prenda_id INTEGER NOT NULL, cantidad INTEGER NOT NULL CHECK(cantidad > 0),
+            fecha TEXT NOT NULL, motivo TEXT NOT NULL, condicion TEXT NOT NULL,
+            reintegrada INTEGER NOT NULL DEFAULT 0, usuario TEXT NOT NULL, observaciones TEXT,
+            FOREIGN KEY(empleado_id) REFERENCES empleados(id), FOREIGN KEY(prenda_id) REFERENCES prendas(id))""")
+
+        # Ampliaciones aditivas: no se eliminan registros históricos.
+        cursor.execute("""CREATE TABLE IF NOT EXISTS cambios_talla (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
+            campo TEXT NOT NULL, anterior TEXT, nueva TEXT NOT NULL,
+            motivo TEXT NOT NULL, fecha TEXT NOT NULL, usuario TEXT NOT NULL,
+            FOREIGN KEY(empleado_id) REFERENCES empleados(id))""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS bajas_trabajadores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, empleado_id INTEGER NOT NULL,
+            fecha TEXT NOT NULL, motivo TEXT NOT NULL, usuario TEXT NOT NULL,
+            FOREIGN KEY(empleado_id) REFERENCES empleados(id))""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS catalogo_motivos_reposicion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, motivo TEXT NOT NULL UNIQUE,
+            activo INTEGER NOT NULL DEFAULT 1)""")
+        for motivo in ('Desgaste','Daño','Cambio de talla','Cambio de puesto','Pérdida','Otro'):
+            cursor.execute('INSERT OR IGNORE INTO catalogo_motivos_reposicion(motivo) VALUES (?)',(motivo,))
+
+        # Migraciones adicionales: recuperación, firmas de autorización y concurrencia.
+        cursor.execute("""CREATE TABLE IF NOT EXISTS autorizaciones_firmadas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, solicitud_id INTEGER NOT NULL UNIQUE,
+            usuario TEXT NOT NULL, fecha TEXT NOT NULL, firma TEXT NOT NULL,
+            comentario TEXT, FOREIGN KEY(solicitud_id) REFERENCES solicitudes_almacen(id))""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS restablecimientos_clave (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, fecha TEXT NOT NULL,
+            autorizado_por TEXT NOT NULL, debe_cambiar INTEGER NOT NULL DEFAULT 1)""")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_movimientos_prenda_fecha ON movimientos(prenda_id,fecha)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitudes_estado ON solicitudes_almacen(estado)")
+
+        # Usuarios iniciales para demostración
+        usuarios_iniciales = [
+            ("admin", "admin123", "Administrador"),
+            ("almacen", "almacen123", "Almacén")
+        ]
+
+        for usuario, password, rol in usuarios_iniciales:
+            cursor.execute("""
+                INSERT OR IGNORE INTO usuarios
+                (usuario, password, rol)
+                VALUES (?, ?, ?)
+            """, (usuario, hash_password(password), rol))
+
+        # Migración de roles de instalaciones anteriores, sin borrar registros históricos.
+        cursor.execute("UPDATE usuarios SET rol = 'Administrador' WHERE rol = 'Relaciones Laborales'")
+        cursor.execute("UPDATE usuarios SET activo = 0 WHERE rol IN ('RRHH', 'Recursos Humanos', 'Solicitante de área')")
+        conexion.commit()
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        conexion.close()
 
 
 # ============================================================
