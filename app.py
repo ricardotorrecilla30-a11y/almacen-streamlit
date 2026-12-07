@@ -85,7 +85,7 @@ except ImportError:
 # ============================================================
 
 st.set_page_config(
-    page_title="TNG - Control de Uniformes",
+    page_title="Optimización del proceso de dotación, control y trazabilidad de uniformes",
     page_icon="👕",
     layout="wide"
 )
@@ -109,244 +109,53 @@ else:
 
 st.markdown("""
 <style>
-:root { --tng-navy:#102b46; --tng-blue:#176b9a; --tng-cyan:#36a6c9; --tng-ink:#172b3a; --tng-muted:#647789; }
-.stApp { background: linear-gradient(180deg, #f4f8fb 0%, #edf3f8 100%); color: var(--tng-ink); }
-[data-testid="stHeader"] { background: rgba(244,248,251,.88); }
-.block-container { padding-top: 1.7rem; padding-bottom: 2.5rem; max-width: 1500px; }
-[data-testid="stSidebar"] { background: linear-gradient(180deg,#102b46 0%,#173f5d 100%); }
-[data-testid="stSidebar"] * { color: #f4f8fb !important; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10); border-radius: 10px; padding: .42rem .65rem; margin: .18rem 0; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label:hover { background: rgba(54,166,201,.22); }
-h1, h2, h3 { color: #102b46; letter-spacing: -.025em; }
-h1 { font-weight: 800; }
-[data-testid="stMetric"] { background: #ffffff; border: 1px solid #dce7ef; border-radius: 15px; padding: 16px 18px; box-shadow: 0 5px 18px rgba(16,43,70,.055); }
-[data-testid="stMetricLabel"] { color: #587084; font-weight: 650; }
-[data-testid="stMetricValue"] { color: #102b46; font-weight: 800; }
-.stButton > button, [data-testid="stFormSubmitButton"] button { border-radius: 10px; border: 1px solid #c8d8e4; font-weight: 650; min-height: 2.65rem; transition: all .15s ease; }
-.stButton > button[kind="primary"], [data-testid="stFormSubmitButton"] button[kind="primary"] { background: linear-gradient(90deg,#145b85,#218db4); border: 0; color: white; }
-.stButton > button:hover { border-color: #218db4; color: #145b85; box-shadow: 0 4px 12px rgba(16,80,120,.12); }
-[data-testid="stDataFrame"], [data-testid="stTable"] { border: 1px solid #dce7ef; border-radius: 12px; overflow: hidden; }
-[data-testid="stExpander"] { border: 1px solid #dce7ef; border-radius: 12px; background: rgba(255,255,255,.75); }
-[data-testid="stAlert"] { border-radius: 12px; }
-hr { border-color: #dce7ef; }
-.tng-hero { background: linear-gradient(115deg,#102b46 0%,#15577e 62%,#218db4 100%); border-radius: 20px; padding: 25px 28px; color: white; margin: 0 0 22px 0; box-shadow: 0 12px 28px rgba(16,43,70,.16); }
-.tng-hero h1 { color: white !important; font-size: 1.85rem; margin: 0 0 5px 0; }
-.tng-hero p { color: #e2f1f8 !important; margin: 0; font-size: 1rem; }
-.tng-kicker { color: #a9dff0; font-size: .75rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 8px; }
-.tng-section { color:#102b46; font-size:1.05rem; font-weight:750; margin: 1.15rem 0 .6rem 0; }
-/* Contraste reforzado: títulos, etiquetas y encabezados visibles en fondo claro */
-.stApp [data-testid="stWidgetLabel"],
-.stApp [data-testid="stWidgetLabel"] *,
-.stApp [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stWidgetLabel"] label,
-.stApp [data-testid="stWidgetLabel"] span,
-.stApp [data-testid="stWidgetLabel"] div,
-.stApp [data-testid="stForm"] label,
-.stApp [data-testid="stForm"] label *,
-.stApp .stSelectbox label, .stApp .stSelectbox label *,
-.stApp .stTextInput label, .stApp .stTextInput label *,
-.stApp .stNumberInput label, .stApp .stNumberInput label *,
-.stApp .stDateInput label, .stApp .stDateInput label *,
-.stApp .stTextArea label, .stApp .stTextArea label *,
-.stApp .stRadio label, .stApp .stRadio label *,
-.stApp .stCheckbox label, .stApp .stCheckbox label *,
-.stApp [data-testid="stFileUploader"] label,
-.stApp [data-testid="stFileUploader"] label * {
-    color: #102b46 !important;
-    font-weight: 800 !important;
-    opacity: 1 !important;
-    text-shadow: none !important;
-}
-.stApp [data-testid="stMarkdownContainer"] label,
-.stApp [data-testid="stMarkdownContainer"] label * {
-    color: #102b46 !important;
-    font-weight: 800 !important;
-}
-.stApp h1, .stApp h2, .stApp h3, .stApp h4,
-.stApp [data-testid="stSubheader"] *,
-.stApp [data-testid="stHeader"] * {
-    color: #102b46 !important;
-    font-weight: 800 !important;
-    opacity: 1 !important;
-}
-.stApp [data-baseweb="input"] input,
-.stApp [data-baseweb="select"] *,
-.stApp [data-testid="stDateInput"] input,
-.stApp textarea {
-    color: #172b3a !important;
-}
-.stApp [data-testid="stTabs"] button,
-.stApp [data-testid="stTabs"] button p {
-    color: #17324a !important;
-    font-weight: 700 !important;
-    opacity: 1 !important;
-}
-.stApp [data-testid="stDataFrame"] thead th,
-.stApp [data-testid="stTable"] thead th {
-    background: #17365D !important;
-    color: #FFFFFF !important;
-    font-weight: 800 !important;
-    text-align: center !important;
-}
-/* TNG 2026 — contraste accesible y jerarquía visual */
-.stApp [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stWidgetLabel"] span,
-.stApp [data-testid="stWidgetLabel"] label {
-    color: #102b46 !important; font-weight: 800 !important; opacity: 1 !important;
-}
-.stApp [data-testid="stTabs"] button p {color:#17365d !important;font-weight:800 !important;}
-.stApp [data-testid="stTabs"] button[aria-selected="true"] p {color:#0b6d9a !important;}
-.stApp [data-testid="stTextInput"] input,
-.stApp [data-testid="stNumberInput"] input,
-.stApp [data-testid="stDateInput"] input,
-.stApp [data-testid="stTextArea"] textarea {
-    background-color:#fff !important;color:#102b46 !important;
-    border:1px solid #a8bfce !important;border-radius:9px !important;
-}
-.stApp [data-baseweb="select"] > div {background:#fff !important;border:1px solid #a8bfce !important;}
-.stApp [data-baseweb="select"] [role="combobox"] {color:#102b46 !important;}
-.stApp [data-testid="stForm"] {background:rgba(255,255,255,.80);border:1px solid #d5e3ed;border-radius:16px;padding:20px;}
-.stApp [data-testid="stButton"] button {background:#fff;color:#102b46;border:1px solid #c6d9e6;}
-.stApp [data-testid="stButton"] button:hover {background:#e7f4fb;color:#0b547c;}
-.stApp [data-testid="stButton"] button[kind="primary"] {background:#12648e !important;color:#fff !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] span,
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] p {color:#fff !important;}
-.tng-eyebrow {font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:#0f7aa5;font-weight:800;}
-.tng-hero-new {background:linear-gradient(120deg,#0d2844,#135981 68%,#1d8fb2);color:#fff;padding:32px 34px;border-radius:20px;margin:0 0 22px;box-shadow:0 12px 26px rgba(10,44,70,.14);}
-.tng-hero-new h1 {color:#fff !important;font-size:2.1rem;margin:.3rem 0 .5rem;font-weight:850;}
-.tng-hero-new p {color:#d9f2ff !important;font-size:1rem;margin:0;}
-.tng-hero-new .tng-eyebrow {color:#a5e2f5;}
-.tng-section-head {font-size:1.2rem;font-weight:800;color:#102b46;margin:22px 0 10px;}
-@media (max-width: 700px) { .block-container { padding-left: 1rem; padding-right: 1rem; } .tng-hero { padding: 19px; } }
-
-/* TNG PRO: legibilidad y contraste reforzados */
-.stApp [data-testid="stTable"] table thead th,
-.stApp [data-testid="stTable"] table thead th *,
-.stApp table[data-testid="stTable"] thead th,
-.stApp [data-testid="stTable"] thead tr th {
-    background-color: #102b46 !important;
-    color: #ffffff !important;
-    font-weight: 900 !important;
-    opacity: 1 !important;
-    text-align: center !important;
-}
-.stApp [data-testid="stTable"] table tbody td {
-    color: #102b46 !important;
-    font-weight: 600 !important;
-}
-.stApp [data-testid="stMetricLabel"] p {
-    color: #29465c !important;
-    font-weight: 800 !important;
-}
-.tng-pro-note {background:#e8f3f9;border-left:4px solid #16749e;
-  padding:12px 16px;border-radius:8px;color:#15384f;font-weight:600;}
-
-
-/* Tema claro: controles, navegación y pestañas sin fondos oscuros. */
-.stApp, [data-testid="stAppViewContainer"] {background:#ffffff !important;color:#172b3a !important;}
-.stApp [data-testid="stSidebar"] {background:#f5f7fa !important;}
-.stApp [data-testid="stSidebar"] *, .stApp [data-testid="stSidebar"] [data-testid="stRadio"] p,
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] span {color:#102b46 !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label {background:transparent !important;border:0 !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {background:#e5ebf2 !important;}
-.stApp [role="tab"], .stApp [role="tab"] * {color:#172b3a !important;opacity:1 !important;font-weight:700 !important;}
-.stApp [role="tab"][aria-selected="true"], .stApp [role="tab"][aria-selected="true"] * {color:#145b85 !important;}
-.stApp [data-baseweb="select"] > div, .stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="textarea"], .stApp input, .stApp textarea {background:#ffffff !important;color:#172b3a !important;}
-.stApp [data-baseweb="select"] *, [data-baseweb="popover"] [role="option"] {color:#172b3a !important;}
-[data-baseweb="popover"] [role="listbox"], [data-baseweb="popover"] [role="option"] {background:#ffffff !important;}
-.stApp [data-testid="stButton"] button, .stApp [data-testid="stFormSubmitButton"] button, .stApp [data-testid="stDownloadButton"] button {background:#f1f5f9 !important;color:#102b46 !important;border:1px solid #bac8d6 !important;}
-.stApp [data-testid="stButton"] button *, .stApp [data-testid="stFormSubmitButton"] button *, .stApp [data-testid="stDownloadButton"] button * {color:#102b46 !important;}
-.stApp [data-testid="stForm"] {background:#ffffff !important;}
-
-/* Diseño corporativo inspirado en la referencia */
-.stApp [data-testid="stSidebar"] {background:#0c2743 !important;}
-.stApp [data-testid="stSidebar"] *, .stApp [data-testid="stSidebar"] [data-testid="stRadio"] p,.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] * {color:#ffffff !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label {padding:10px 12px;border-radius:7px !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {background:#0878e8 !important;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {background:#193e60 !important;}
-.stApp [data-testid="stSidebar"] button {background:#173c60 !important;border:1px solid #315473 !important;}
-.stApp [data-testid="stSidebar"] button * {color:white !important;}
-.stApp [data-testid="stMain"] [data-testid="stFormSubmitButton"] button {background:#0678e8 !important;border:0 !important;}
-.stApp [data-testid="stMain"] [data-testid="stFormSubmitButton"] button * {color:white !important;}
-.stApp [role="tab"][aria-selected="true"] * {color:#006ad6 !important;}
-.stApp .tng-hero-new {background:#fff;color:#102b46;padding:12px 0;box-shadow:none;margin-bottom:12px;}
-.stApp .tng-hero-new h1 {color:#102b46 !important;font-size:1.8rem;}
-.stApp .tng-hero-new p {color:#56718a !important;}
-.stApp .tng-hero-new .tng-eyebrow {color:#0878e8;}
-.tng-kpi {border-radius:10px;padding:18px 16px;color:white;min-height:110px;}
-.tng-kpi-label {font-size:.85rem;font-weight:650;}
-.tng-kpi-value {font-size:1.9rem;font-weight:800;margin-top:9px;}
-
-/* TNG PREMIUM 2026: identidad corporativa y legibilidad */
 :root {color-scheme:light;}
-.stApp {background:#f6f9fd !important;}
-.stApp [data-testid="stMain"] {background:#f6f9fd !important;}
-.stApp [data-testid="stSidebar"] {background:#102a47 !important;border-right:1px solid #244b70;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label {
-  border:1px solid transparent !important;border-radius:9px !important;
-  margin:2px 0 !important;transition:background .12s ease;
-}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
-  background:#1269c4 !important;border-color:#388bdb !important;
-}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {background:#1a4268 !important;}
-.stApp [data-testid="stMain"] .block-container {max-width:1450px;padding-top:1.5rem;}
-.stApp h1,.stApp h2,.stApp h3 {color:#0d2b48 !important;}
-.stApp .tng-hero-new {padding:18px 22px !important;background:#fff !important;
- border:1px solid #dfe8f2 !important;border-radius:15px !important;
- box-shadow:0 5px 20px rgba(14,46,75,.045) !important;}
-.stApp .tng-hero-new h1 {color:#0c2945 !important;font-size:1.85rem !important;}
-.stApp .tng-section-head {color:#0d2b48;font-size:1.12rem;margin-top:23px;}
-.stApp [data-testid="stForm"],.stApp [data-testid="stExpander"] {
- background:#fff !important;border:1px solid #d9e4ef !important;
- border-radius:14px !important;box-shadow:0 3px 12px rgba(12,44,76,.03);
-}
-.stApp [data-testid="stWidgetLabel"] p,.stApp [data-testid="stWidgetLabel"] span {
- color:#173650 !important;font-weight:750 !important;opacity:1 !important;
-}
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stSidebar"] [data-testid="stWidgetLabel"] span {color:#fff !important;}
-.stApp [data-baseweb="input"],.stApp [data-baseweb="select"]>div,
-.stApp [data-baseweb="textarea"] {
- background:#fff !important;border:1px solid #b9cbdc !important;border-radius:9px !important;
-}
-.stApp input,.stApp textarea,.stApp [data-baseweb="select"] * {color:#12324b !important;}
-.stApp [role="tab"],.stApp [role="tab"] * {
- color:#344d66 !important;font-weight:750 !important;opacity:1 !important;
-}
-.stApp [role="tab"][aria-selected="true"],.stApp [role="tab"][aria-selected="true"] * {
- color:#075eb2 !important;
-}
-.stApp [data-testid="stMain"] [data-testid="stButton"] button {
- background:#fff !important;color:#125b98 !important;
- border:1px solid #c6d9e8 !important;border-radius:9px !important;
-}
-.stApp [data-testid="stMain"] [data-testid="stButton"] button * {color:#125b98 !important;}
-.stApp [data-testid="stMain"] [data-testid="stFormSubmitButton"] button {
- background:#0c6bd2 !important;color:white !important;border:0 !important;
- border-radius:9px !important;
-}
-.stApp [data-testid="stMain"] [data-testid="stFormSubmitButton"] button * {color:white !important;}
-.tng-kpi-pro {background:#fff;border:1px solid #dce7f2;border-top:4px solid #0c72d4;
- border-radius:12px;padding:19px 18px;min-height:116px;
- box-shadow:0 4px 14px rgba(15,48,79,.045);}
-.tng-kpi-pro-label {font-size:.88rem;color:#47627b;font-weight:700;}
-.tng-kpi-pro-value {font-size:2rem;color:#0e2c49;font-weight:850;margin-top:10px;}
-.stApp [data-testid="stTable"] thead th {background:#123b60 !important;color:#fff !important;}
+.stApp,[data-testid="stMain"]{background:#e8eef0!important;color:#17343d;}
+[data-testid="stHeader"]{background:#e8eef0!important;}
+.block-container{max-width:1500px;padding:4rem 2.5rem 3rem!important;}
+[data-testid="stSidebar"]{background:#102f38!important;border-right:1px solid #25354e;}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] *{color:#e4ebf5!important;}
+[data-testid="stSidebar"] [data-testid="stButton"] button{background:#183f49;color:#e4ebf5;border:1px solid #315660;justify-content:flex-start;min-height:42px;border-radius:7px;}
+[data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"]{background:#007e80;color:white;border-color:#007e80;}
+[data-testid="stSidebar"] [data-testid="stButton"] button:hover{background:#304765;color:white;}
+[data-testid="stSidebar"] [data-testid="stButton"] button p{color:inherit!important;}
+[data-testid="stSidebar"] hr{border-color:#34435b;}
+.nav-brand{font-size:1.04rem;font-weight:750;line-height:1.4;color:#fff;margin:0 0 1.1rem;}
+.nav-label{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:#a9bad1;margin:.7rem 0 .25rem;}
+h1,h2,h3,h4{color:#17343d!important;letter-spacing:-.025em;}
+[data-testid="stWidgetLabel"] p{color:#334155;font-weight:650;}
+[data-testid="stForm"],[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-radius:12px;border-color:#c8d8dc;}
+[data-testid="stForm"]{padding:24px;}
+[data-testid="stMetric"]{background:white;border:1px solid #c8d8dc;border-radius:12px;padding:18px;}
+[data-testid="stMetricValue"]{color:#17343d;font-weight:750;}
+[data-testid="stButton"] button,[data-testid="stFormSubmitButton"] button,[data-testid="stDownloadButton"] button{border-radius:8px;font-weight:650;min-height:42px;}
+[data-testid="stFormSubmitButton"] button,[data-testid="stMain"] button[kind="primary"]{background:#007e80!important;color:white!important;border-color:#007e80!important;}
+[data-testid="stTabs"] button p{color:#334155;font-weight:650;}
+[data-testid="stTabs"] button[aria-selected="true"] p{color:#007e80;}
+[data-testid="stTable"] th{background:#17343d!important;color:white!important;}
+[data-testid="stDataFrame"]{border:1px solid #c8d8dc;border-radius:9px;overflow:hidden;}
+[data-testid="stExpander"]{background:white;border-radius:9px;}
+.workspace-head{border-bottom:1px solid #d5deea;padding:0 0 16px;margin-bottom:12px;}
+.workspace-head small{color:#64748b;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;}
+.workspace-head h1{font-size:1.8rem;margin:.3rem 0;line-height:1.25;}
+.workspace-head p{color:#64748b;margin:0;font-size:.9rem;}
+.tng-hero,.tng-hero-new{background:#123b45;border-radius:14px;padding:30px;color:white;}
+.tng-hero h1,.tng-hero-new h1{color:white!important;}.tng-hero p,.tng-hero-new p{color:#dbeafe;}
+.tng-kicker,.tng-eyebrow{color:#8de0d5;font-size:.75rem;letter-spacing:.12em;}
+.tng-section-head{font-weight:750;color:#17343d;margin:10px 0;}
+.tng-kpi-pro{background:#fff;border:1px solid #c8d8dc;border-radius:12px;padding:20px;min-height:125px;}
+.tng-kpi-pro-label{color:#64748b;font-size:.85rem;font-weight:650;}.tng-kpi-pro-value{color:#17343d;font-size:2rem;font-weight:800;}
+@media(max-width:700px){.block-container{padding:3rem 1rem!important;}}
 
-
-/* Identidad ejecutiva: contraste y navegación compacta */
-.stApp {background:#f3f6fa;}
-.block-container {max-width:1440px;padding-top:2.8rem;}
-.tng-hero-new,.tng-hero {background:linear-gradient(110deg,#102b46,#174b70);border-radius:12px;border-left:6px solid #26a9d0;box-shadow:none;}
-.tng-kpi-pro {border-radius:10px;border-top:3px solid #176b9a;box-shadow:0 2px 8px #102b4610;min-height:112px;}
-.stApp [data-testid="stSidebar"] [data-testid="stRadio"] label * {color:#fff !important;}
-.stApp [data-testid="stSidebar"] h3 {color:#fff !important;}
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {background:#176b9a;border-color:#55b6d4;}
-.stApp [data-testid="stForm"] {border-radius:10px;background:white;}
-.tng-section-head {border-bottom:1px solid #d4e0e9;padding-bottom:8px;}
+.block-container{max-width:1700px;padding:3.8rem 2rem 2rem!important;}
+.workspace-head{background:#123b45;border-left:7px solid #16b5a5;padding:18px 24px;border-radius:3px;margin-bottom:16px;}
+.workspace-head h1{color:white!important;font-size:1.65rem;}.workspace-head small,.workspace-head p{color:#b9e0df;}
+.tng-kpi-pro{border-radius:3px;border-top:4px solid #008b87;min-height:100px;padding:14px 18px;}
+.tng-section-head{border-left:4px solid #008b87;padding-left:10px;text-transform:uppercase;font-size:.82rem;letter-spacing:.07em;}
+[data-testid="stMetric"]{border-radius:3px;border-left:4px solid #008b87;}
+[data-testid="stForm"],[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stDataFrame"]{border-radius:4px;}
+[data-testid="stSidebar"] [data-testid="stButton"] button{border-radius:3px;}
+[data-testid="stMain"] [data-testid="stButton"] button{border-radius:4px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -721,7 +530,7 @@ def generar_pdf_acuse(datos):
         if grid: rules.append(('GRID',(0,0),(-1,-1),0.7,colors.black))
         t.setStyle(TableStyle(rules)); return t
     w=doc.width
-    story=[table([[img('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',90,36),txt('HOJA DE EQUIPO DE SEGURIDAD',bold)]],[110,w-110]),
+    story=[table([[txt('Optimización del proceso de dotación, control y trazabilidad de uniformes',bold)],[txt('HOJA DE EQUIPO DE SEGURIDAD',bold)]],[w]),
            table([[txt(datos.get('nombre'),large)],[txt(datos.get('matricula'),large)],[txt(str(datos.get('puesto',''))+' | '+str(datos.get('area','')))], [txt(f"Folio: ENT-{datos['folio']:06d}")]], [w]), Spacer(1,30)]
     import unicodedata
     def norm(v): return ''.join(c for c in unicodedata.normalize('NFD',str(v).upper()) if not unicodedata.combining(c))
@@ -914,7 +723,7 @@ def generar_pdf_reporte(hojas, inicio, fin):
     from reportlab.lib.pagesizes import landscape, A4
     from xml.sax.saxutils import escape
     salida=BytesIO(); doc=SimpleDocTemplate(salida,pagesize=landscape(A4),leftMargin=24,rightMargin=24)
-    estilos=getSampleStyleSheet(); contenido=[Paragraph('TNG - Reporte de control de uniformes',estilos['Title']),
+    estilos=getSampleStyleSheet(); contenido=[Paragraph('Optimización del proceso de dotación, control y trazabilidad de uniformes',estilos['Title']),
         Paragraph(f'Periodo: {escape(str(inicio))} a {escape(str(fin))}',estilos['Normal']),Spacer(1,12)]
     for titulo,df in hojas.items():
         contenido.append(Paragraph(escape(titulo),estilos['Heading2']))
@@ -960,20 +769,16 @@ if not st.session_state.logged_in:
 
     st.markdown("""
     <section class="tng-hero">
-      <div class="tng-kicker">HUTCHISON PORTS · TNG</div>
-      <h1>Control y Trazabilidad de Uniformes</h1>
+      <div class="tng-kicker">GESTIÓN OPERATIVA</div>
+      <h1>Optimización del proceso de dotación, control y trazabilidad de uniformes</h1>
       <p>Plataforma de gestión para dotaciones, inventario y seguimiento de entregas.</p>
     </section>
     """, unsafe_allow_html=True)
-    st.subheader("Acceso al sistema")
-
-    st.divider()
-
     col1, col2, col3 = st.columns([1, 2, 1])
 
-    with col2:
+    with col2, st.container(border=True):
 
-        st.subheader("🔐 Iniciar sesión")
+        st.subheader("Acceso al sistema")
 
         usuario = st.text_input("Usuario")
         password = st.text_input(
@@ -1140,22 +945,31 @@ grupos_visibles = ["🏠 Inicio"] + [
     grupo for grupo, modulos in GRUPOS_MENU.items()
     if grupo != "🏠 Inicio" and any(modulo in opciones for modulo in modulos)
 ]
-st.sidebar.markdown("### HUTCHISON PORTS · TNG")
-st.sidebar.caption("Gestión de dotación y trazabilidad")
-# Aplicar navegación solicitada ANTES de instanciar el widget del menú.
+# Navegación vertical: botones de grupo y selector de módulo en el lateral.
 if "tng_grupo_destino" in st.session_state:
     destino = st.session_state.pop("tng_grupo_destino")
     if destino in grupos_visibles:
         st.session_state["tng_grupo"] = destino
-# Si cambian los permisos del usuario, descartar selecciones ya no disponibles.
 if st.session_state.get("tng_grupo") not in grupos_visibles:
     st.session_state["tng_grupo"] = "🏠 Inicio"
-grupo = st.sidebar.radio("Menú principal", grupos_visibles, key="tng_grupo")
-if grupo == "🏠 Inicio":
-    opcion = "__inicio__"
-else:
-    disponibles = [m for m in GRUPOS_MENU[grupo] if m in opciones]
-    opcion = st.radio("Secciones", disponibles, horizontal=True, key="tng_modulo_" + grupo)
+grupo = st.session_state["tng_grupo"]
+with st.sidebar:
+    st.markdown('<div class="nav-brand">Optimización del proceso de dotación, control y trazabilidad de uniformes</div>', unsafe_allow_html=True)
+    st.markdown('<div class="nav-label">Espacio de trabajo</div>', unsafe_allow_html=True)
+    for g in grupos_visibles:
+        if st.button(g, key="nav_grupo_"+g, type="primary" if g==grupo else "secondary", use_container_width=True):
+            st.session_state["tng_grupo_destino"] = g
+            st.rerun()
+    if grupo != "🏠 Inicio":
+        st.markdown('<div class="nav-label">Operaciones</div>', unsafe_allow_html=True)
+        disponibles = [m for m in GRUPOS_MENU[grupo] if m in opciones]
+        clave = "nav_modulo_"+grupo
+        if st.session_state.get(clave) not in disponibles:
+            st.session_state[clave] = disponibles[0]
+        opcion = st.selectbox("Seleccionar operación", disponibles, key=clave)
+    else:
+        opcion = "__inicio__"
+st.markdown(f'<div class="workspace-head"><small>Operaciones / {grupo}</small><h1>{"Centro de operaciones" if opcion=="__inicio__" else opcion}</h1><p>Perfil: {rol} · {date.today().strftime("%d/%m/%Y")} · Edición industrial 3.0</p></div>', unsafe_allow_html=True)
 if opcion != "__inicio__" and opcion not in opciones:
     st.error("No tienes permisos para acceder a este módulo.")
     st.stop()
@@ -1200,13 +1014,6 @@ if st.sidebar.button(
 # ============================================================
 
 if opcion == "__inicio__":
-    st.markdown(
-        '<section class="tng-hero-new">'
-        '<div class="tng-eyebrow">TNG · PLATAFORMA DE CONTROL DE UNIFORMES</div>'
-        f'<h1>Panel de {rol}</h1>'
-        '<p>Seguimiento operativo y gestión de dotaciones en un solo lugar.</p>'
-        '</section>', unsafe_allow_html=True
-    )
     with conectar() as con:
         trabajadores = con.execute(
             "SELECT COUNT(*) FROM empleados WHERE activo=1"
@@ -1255,38 +1062,40 @@ if opcion == "__inicio__":
             f'<div class="tng-kpi-pro-value">{valor:,}</div></div>',
             unsafe_allow_html=True
         )
+    st.markdown('<div class="tng-section-head">Operaciones frecuentes</div>', unsafe_allow_html=True)
+    acciones = [("Registrar trabajador", "👥 Trabajadores", "👥 Empleados"),
+                ("Consultar inventario", "📦 Inventario", "👕 Inventario"),
+                ("Solicitudes", "🚚 Dotaciones", "📨 Solicitudes a Almacén"),
+                ("Vales y firmas", "🚚 Dotaciones", "✍️ Acuses y firmas")]
+    acciones = [(t,g,m) for t,g,m in acciones if g in grupos_visibles and m in opciones]
+    for col,(t,g,m) in zip(st.columns(len(acciones)),acciones):
+        if col.button(t, key="industrial_"+m, use_container_width=True):
+            st.session_state["nav_modulo_"+g] = m
+            st.session_state["tng_grupo_destino"] = g
+            st.rerun()
     st.caption("Datos calculados de los registros disponibles en la base de datos.")
     if rol == "Administrador":
         with conectar() as con:
             disponibles, bajas, agotadas = con.execute("""SELECT COALESCE(SUM(CASE WHEN existencia>0 AND existencia>minimo THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN existencia>0 AND existencia<=minimo THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN existencia<=0 THEN 1 ELSE 0 END),0) FROM prendas WHERE activo=1""").fetchone()
-        st.markdown('<div class="tng-section-head">Estado del abastecimiento · Inventario base TNG</div>', unsafe_allow_html=True)
+        st.markdown('<div class="tng-section-head">Estado del abastecimiento · Inventario base</div>', unsafe_allow_html=True)
         for col, etiqueta, valor in zip(st.columns(3), ["🟢 Disponibles", "🟡 Stock bajo", "🔴 Agotadas"], [disponibles,bajas,agotadas]):
             col.metric(etiqueta, valor)
         st.caption("Indicadores por referencia (prenda y talla), no por unidad.")
 
-    st.markdown('<div class="tng-section-head">Accesos rápidos</div>',
-                unsafe_allow_html=True)
-    prioritarios = ["👥 Trabajadores", "📦 Inventario", "🚚 Dotaciones", "⚙️ Administración"]
-    accesos = [g for g in prioritarios if g in grupos_visibles]
-    for col, g in zip(st.columns(len(accesos)), accesos):
-        if col.button(g, use_container_width=True, key="inicio_"+g):
-            st.session_state["tng_grupo_destino"] = g
-            st.rerun()
-
     if rol == "Administrador":
-        grafico, alertas = st.columns([1.05, 1], gap="large")
-        with grafico:
+        alertas, grafico = st.columns([1.55, 1], gap="large")
+        with grafico, st.container(border=True):
             st.markdown('<div class="tng-section-head">Existencias por artículo</div>',
                         unsafe_allow_html=True)
             if top_prendas:
                 import pandas as pd
                 st.bar_chart(
                     pd.DataFrame(top_prendas, columns=["Artículo", "Unidades"])
-                    .set_index("Artículo"), color="#0d72d8", height=300
+                    .set_index("Artículo"), color="#008b87", height=300
                 )
             else:
                 st.info("Todavía no hay prendas registradas.")
-        with alertas:
+        with alertas, st.container(border=True):
             st.markdown('<div class="tng-section-head">Prioridades de abastecimiento</div>',
                         unsafe_allow_html=True)
             if alertas_home:
@@ -1308,7 +1117,7 @@ if opcion == "__inicio__":
                             termino, case=False, regex=False)
                     ]
                 st.dataframe(df_alertas, use_container_width=True,
-                             hide_index=True, height=240)
+                             hide_index=True, height=320)
                 st.download_button(
                     "Exportar alertas CSV",
                     data=df_alertas.to_csv(index=False).encode("utf-8-sig"),
@@ -1897,7 +1706,7 @@ elif opcion == "👕 Inventario":
     pestaña1, pestaña2, pestaña3, pestaña4 = st.tabs([
         "➕ Registrar prenda",
         "📦 Existencias",
-        "📋 Inventario base TNG",
+        "📋 Inventario base",
         "🆕 Stock uniformes nuevos"
     ])
 
@@ -2092,8 +1901,8 @@ elif opcion == "👕 Inventario":
 
 
     with pestaña3:
-        st.subheader("📋 Inventario base TNG")
-        st.caption("Existencias reales de la base de datos TNG. Se actualizan al confirmar cada entrega, entrada o devolución.")
+        st.subheader("📋 Inventario base")
+        st.caption("Existencias reales de la base de datos. Se actualizan al confirmar cada entrega, entrada o devolución.")
 
         inventario_base_tng = [
             # Camisolas
@@ -2210,7 +2019,7 @@ elif opcion == "👕 Inventario":
             key="confirmar_carga_inventario_base"
         )
         if st.button(
-            "📥 Agregar inventario base a TNG",
+            "📥 Agregar inventario base",
             type="primary",
             use_container_width=True,
             disabled=not confirmar_carga_base,
@@ -2945,8 +2754,8 @@ elif opcion == "📊 Dashboard":
 
     st.markdown("""
     <section class="tng-hero">
-      <div class="tng-kicker">TNG · PANEL EJECUTIVO</div>
-      <h1>Control y trazabilidad de uniformes</h1>
+      <div class="tng-kicker">PANEL EJECUTIVO</div>
+      <h1>Optimización del proceso de dotación, control y trazabilidad de uniformes</h1>
       <p>Visibilidad operativa de trabajadores, existencias, entregas y reposiciones.</p>
     </section>
     """, unsafe_allow_html=True)
