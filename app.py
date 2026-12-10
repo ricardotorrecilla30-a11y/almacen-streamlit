@@ -180,6 +180,88 @@ def hash_password(password):
 # CREAR BASE DE DATOS
 # ============================================================
 
+# Catálogos de clasificación de trabajadores (lista proporcionada).
+AREAS_TRABAJADORES = [
+    'Relaciones Laborales',
+    'Almacén',
+    'Producción',
+    'Operaciones',
+    'Mantenimiento',
+    'Mantenimiento Eléctrico',
+    'Mantenimiento Mecánico',
+    'Mantenimiento Automotriz',
+    'Infraestructura',
+    'Protección Ambiental',
+    'Seguridad',
+    'Control de Inspección y Pruebas',
+    'Servicios a la Producción',
+    'Servicios Eléctricos',
+    'Servicios de Apoyo a Producción',
+    'Relación y Atención al Cliente',
+    'Elaboración',
+    'Maquinado',
+    'Recubrimiento y Pinturas',
+]
+
+DISCIPLINAS_TRABAJADORES = [
+    'Pailería',
+    'Soldadura',
+    'Maniobras - Buzo',
+    'Maniobrista S/P',
+    'Andamios',
+    'Tubería',
+    'Mecánica',
+    'Mecánica de Producción',
+    'Electricidad',
+    'Electricidad de Servicios',
+    'Sandblast y Pintura',
+    'Recubrimiento',
+    'Albañilería',
+    'Carpintería',
+    'Limpieza',
+]
+
+PUESTOS_TRABAJADORES = [
+    'Pailero',
+    'Soldador',
+    'Maniobrista',
+    'Buzo',
+    'Andamiero',
+    'Tubero',
+    'Mecánico',
+    'Mecánico de Producción',
+    'Mecánico de Mantenimiento',
+    'Electricista',
+    'Electricista de Mantenimiento',
+    'Sandblastero / Pintor',
+    'Albañil',
+    'Carpintero',
+    'Inspector de Control de Inspección y Pruebas',
+    'Intendente de Mecánicos',
+    'Jefe de Grupo de Andamios',
+    'Jefe de Taller de Andamios',
+    'Supervisor de Soldadura',
+    'Supervisor de Recubrimiento',
+    'Supervisor de Andamios',
+    'Supervisor Mecánico',
+    'Superintendente de Proyecto',
+]
+
+def opciones_catalogo(campo):
+    """Incluye valores históricos sin modificar los registros existentes."""
+    catalogos = {"puesto": PUESTOS_TRABAJADORES, "area": AREAS_TRABAJADORES,
+                 "disciplina": DISCIPLINAS_TRABAJADORES}
+    opciones = list(catalogos[campo])
+    with conectar() as con:
+        anteriores = con.execute(f"SELECT DISTINCT {campo} FROM empleados WHERE {campo} IS NOT NULL ORDER BY {campo}").fetchall()
+        if campo == "puesto":
+            anteriores += con.execute("SELECT DISTINCT puesto FROM dotaciones ORDER BY puesto").fetchall()
+    for (valor,) in anteriores:
+        if valor and valor.strip() and valor not in opciones:
+            opciones.append(valor)
+    return opciones
+
+
 def inicializar_bd():
     conexion = conectar()
     try:
@@ -653,12 +735,8 @@ def respaldo_automatico():
 
 
 
-def excel_historial(df):
-    import pandas as pd
-    out=BytesIO()
-    with pd.ExcelWriter(out,engine="openpyxl") as writer:
-        df.to_excel(writer,index=False,sheet_name="Historial")
-    return out.getvalue()
+def csv_historial(df):
+    return df.to_csv(index=False, encoding=None).encode("utf-8-sig")
 
 
 def semaforo(existencia, minimo):
@@ -700,20 +778,13 @@ def calcular_proximas_dotaciones(con):
     return resultado
 
 
-def generar_excel_reportes(hojas):
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
-    from openpyxl.utils import get_column_letter
-    libro=Workbook(); libro.remove(libro.active)
-    for titulo,df in hojas.items():
-        ws=libro.create_sheet(titulo[:31]); ws.append(list(df.columns))
-        for fila in df.itertuples(index=False,name=None): ws.append(list(fila))
-        ws.freeze_panes='A2'; ws.auto_filter.ref=ws.dimensions
-        for celda in ws[1]: celda.font=Font(bold=True,color='FFFFFF'); celda.fill=PatternFill('solid',fgColor='26415C')
-        for col in ws.columns:
-            ancho=min(48,max(12,max(len(str(c.value or '')) for c in col)+2))
-            ws.column_dimensions[get_column_letter(col[0].column)].width=ancho
-    salida=BytesIO(); libro.save(salida); return salida.getvalue()
+def generar_csv_reportes(hojas):
+    from zipfile import ZipFile, ZIP_DEFLATED
+    salida = BytesIO()
+    with ZipFile(salida, "w", compression=ZIP_DEFLATED) as archivo:
+        for titulo, df in hojas.items():
+            archivo.writestr(f"{titulo.lower()}.csv", df.to_csv(index=False).encode("utf-8-sig"))
+    return salida.getvalue()
 
 
 def generar_pdf_reporte(hojas, inicio, fin):
@@ -729,7 +800,7 @@ def generar_pdf_reporte(hojas, inicio, fin):
         contenido.append(Paragraph(escape(titulo),estilos['Heading2']))
         contenido.append(Paragraph(f'Registros: {len(df)}',estilos['Normal']))
         if not df.empty:
-            # Resumen legible: tablas extensas se consultan completas en Excel.
+            # Resumen legible: tablas extensas se consultan completas en CSV.
             columnas=list(df.columns)[:7]
             tabla=[[Paragraph(escape(str(c)),estilos['BodyText']) for c in columnas]]
             for fila in df[columnas].head(35).itertuples(index=False,name=None):
@@ -740,7 +811,7 @@ def generar_pdf_reporte(hojas, inicio, fin):
                 ('TEXTCOLOR',(0,0),(-1,0),colors.white),('GRID',(0,0),(-1,-1),0.3,colors.grey),
                 ('VALIGN',(0,0),(-1,-1),'TOP'),('FONTSIZE',(0,0),(-1,-1),7)]))
             contenido.append(t)
-            if len(df)>35: contenido.append(Paragraph('Vista previa de 35 filas; el Excel contiene el detalle completo.',estilos['Italic']))
+            if len(df)>35: contenido.append(Paragraph('Vista previa de 35 filas; los CSV contienen el detalle completo.',estilos['Italic']))
         contenido.append(Spacer(1,16))
     doc.build(contenido); return salida.getvalue()
 
@@ -1256,8 +1327,8 @@ elif opcion == "📜 Historial por prenda":
         import pandas as pd
         df=pd.DataFrame(filas,columns=["Fecha","Tipo","Cantidad","Usuario","Descripción"])
         st.dataframe(df,use_container_width=True,hide_index=True)
-        st.download_button("Descargar historial Excel",data=excel_historial(df),
-            file_name=f"historial_prenda_{pid}.xlsx",mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        st.download_button("Descargar historial CSV",data=csv_historial(df),
+            file_name=f"historial_prenda_{pid}.csv",mime="text/csv")
     else: st.info("No hay prendas registradas.")
 
 if opcion == "👥 Empleados":
@@ -1269,9 +1340,12 @@ if opcion == "👥 Empleados":
             with c1:
                 numero = st.text_input("Matrícula *", key="mat_general")
                 nombre = st.text_input("Nombre completo *", key="nom_general")
-                puesto = st.text_input("Puesto *", key="puesto_general")
-                area = st.text_input("Área *", key="area_general")
-                disciplina = st.text_input("Disciplina", key="disc_general")
+                puesto = st.selectbox("Puesto *", [""] + opciones_catalogo("puesto"),
+                                      format_func=lambda v: v or "Selecciona un puesto", key="puesto_general")
+                area = st.selectbox("Área *", [""] + opciones_catalogo("area"),
+                                    format_func=lambda v: v or "Selecciona un área", key="area_general")
+                disciplina = st.selectbox("Disciplina (opcional)", [""] + opciones_catalogo("disciplina"),
+                                          format_func=lambda v: v or "Sin disciplina", key="disc_general")
                 tipo_trabajador = st.selectbox(
                     "Tipo de trabajador *",
                     ["Selecciona un tipo", "Sindicalizado", "Base"],
@@ -1336,8 +1410,21 @@ if opcion == "👥 Empleados":
             "Tipo de trabajador",
             "Fecha ingreso"
         ])
+        f_area, f_disc, f_puesto = st.columns(3)
+        with f_area:
+            area_filtro = st.selectbox("Filtrar área", [""] + opciones_catalogo("area"),
+                                       format_func=lambda v: v or "Todas", key="catalogo_filtro_area")
+        with f_disc:
+            disc_filtro = st.selectbox("Filtrar disciplina", [""] + opciones_catalogo("disciplina"),
+                                       format_func=lambda v: v or "Todas", key="catalogo_filtro_disc")
+        with f_puesto:
+            puesto_filtro = st.selectbox("Filtrar puesto", [""] + opciones_catalogo("puesto"),
+                                         format_func=lambda v: v or "Todos", key="catalogo_filtro_puesto")
+        for columna, filtro in [("Área", area_filtro), ("Disciplina", disc_filtro), ("Puesto", puesto_filtro)]:
+            if filtro:
+                df = df[df[columna] == filtro]
         st.dataframe(df, use_container_width=True, hide_index=True)
-        st.caption(f"{len(df)} trabajadores registrados.")
+        st.caption(f"{len(df)} trabajadores encontrados.")
         if not df.empty:
             st.download_button(
                 "⬇️ Exportar trabajadores (CSV)",
@@ -2571,8 +2658,10 @@ elif opcion == "📋 Matriz de Dotación":
 
         with st.form("form_dotacion"):
 
-            puesto = st.text_input(
-                "Puesto *"
+            puesto = st.selectbox(
+                "Puesto *", [""] + opciones_catalogo("puesto"),
+                format_func=lambda v: v or "Selecciona un puesto",
+                key="puesto_matriz_catalogo"
             )
 
             tipo_dotacion = st.selectbox(
@@ -3452,13 +3541,11 @@ elif opcion == "📑 Reportes":
                 st.download_button("📥 Descargar inventario CSV", df_inv.to_csv(index=False).encode("utf-8-sig"), "reporte_inventario.csv", "text/csv", use_container_width=True)
 
         st.divider()
-        st.subheader('📥 Reporte consolidado en Excel y PDF')
+        st.subheader('📥 Reporte consolidado en CSV y PDF')
         hojas={'Entregas':df_ent,'Movimientos':df_mov,'Inventario':df_inv}
-        try:
-            excel=generar_excel_reportes(hojas)
-            st.download_button('📗 Descargar Excel completo',excel,f'TNG_reporte_{fecha_inicio}_{fecha_fin}.xlsx',
-                mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',use_container_width=True)
-        except ImportError: st.warning('Para Excel instala: pip install openpyxl')
+        csv_zip = generar_csv_reportes(hojas)
+        st.download_button('📥 Descargar reportes CSV (ZIP)', csv_zip, f'reporte_{fecha_inicio}_{fecha_fin}.zip',
+            mime='application/zip', use_container_width=True)
         try:
             pdf=generar_pdf_reporte(hojas,fecha_inicio,fecha_fin)
             st.download_button('📕 Descargar resumen PDF',pdf,f'TNG_reporte_{fecha_inicio}_{fecha_fin}.pdf',
