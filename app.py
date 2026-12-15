@@ -420,6 +420,14 @@ def inicializar_bd():
             # Las reglas anteriores siguen aplicando a todos hasta que se clasifiquen.
             cursor.execute("ALTER TABLE dotaciones ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Todos'")
 
+        # Cambio de nomenclatura solicitado: Base -> No sindicalizado.
+        # Se conservan los identificadores y las reglas de dotación asociadas.
+        for tabla in ("empleados", "dotaciones"):
+            cursor.execute(
+                f"UPDATE {tabla} SET tipo_trabajador = ? WHERE tipo_trabajador = ?",
+                ("No sindicalizado", "Base")
+            )
+
         # Reposiciones
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS reposiciones (
@@ -1401,7 +1409,7 @@ if opcion == "👥 Empleados":
                 st.markdown("**Identificación del trabajador**")
                 numero = st.text_input("Matrícula *", key="mat_general", placeholder="Número de matrícula")
                 nombre = st.text_input("Nombre completo *", key="nom_general", placeholder="Nombre y apellidos")
-                tipo_trabajador = st.selectbox("Tipo de trabajador *", ["Selecciona un tipo", "Sindicalizado", "Base"], key="tipo_general")
+                tipo_trabajador = st.selectbox("Tipo de trabajador *", ["Selecciona un tipo", "Sindicalizado", "No sindicalizado"], key="tipo_general")
                 fecha_ingreso = st.date_input("Fecha de ingreso", key="fecha_general")
             with c2:
                 st.markdown("**Clasificación laboral**")
@@ -1474,6 +1482,9 @@ if opcion == "👥 Empleados":
         with f_puesto:
             puesto_filtro = st.selectbox("Filtrar puesto", [""] + opciones_catalogo("puesto"),
                                          format_func=lambda v: v or "Todos", key="catalogo_filtro_puesto")
+        tipo_filtro = st.selectbox("Filtrar tipo de trabajador", ["Todos", "Sindicalizado", "No sindicalizado", "Sin clasificar"], key="catalogo_filtro_tipo")
+        if tipo_filtro != "Todos":
+            df = df[df["Tipo de trabajador"] == tipo_filtro]
         for columna, filtro in [("Área", area_filtro), ("Disciplina", disc_filtro), ("Puesto", puesto_filtro)]:
             if filtro:
                 df = df[df[columna] == filtro]
@@ -2720,7 +2731,7 @@ elif opcion == "📋 Matriz de Dotación":
 
             tipo_dotacion = st.selectbox(
                 "Tipo de trabajador al que aplica *",
-                ["Todos", "Sindicalizado", "Base"],
+                ["Todos", "Sindicalizado", "No sindicalizado"],
                 help="Usa 'Todos' solo si la misma regla aplica a ambos grupos."
             )
 
