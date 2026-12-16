@@ -420,14 +420,6 @@ def inicializar_bd():
             # Las reglas anteriores siguen aplicando a todos hasta que se clasifiquen.
             cursor.execute("ALTER TABLE dotaciones ADD COLUMN tipo_trabajador TEXT NOT NULL DEFAULT 'Todos'")
 
-        # Cambio de nomenclatura solicitado: Base -> No sindicalizado.
-        # Se conservan los identificadores y las reglas de dotación asociadas.
-        for tabla in ("empleados", "dotaciones"):
-            cursor.execute(
-                f"UPDATE {tabla} SET tipo_trabajador = ? WHERE tipo_trabajador = ?",
-                ("No sindicalizado", "Base")
-            )
-
         # Reposiciones
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS reposiciones (
@@ -594,6 +586,62 @@ def inicializar_bd():
 def ahora():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+
+
+# Existencias de referencia extraídas de STOCK DE UNIFORMES.xlsx.
+STOCK_EXCEL = [('CAMISOLA AZUL', '28', 25), ('CAMISOLA AZUL', '30', 36), ('CAMISOLA AZUL', '32', 32), ('CAMISOLA AZUL', '34', 35), ('CAMISOLA AZUL', '36', 20), ('CAMISOLA AZUL', '38', 36), ('CAMISOLA AZUL', '40', 37), ('CAMISOLA AZUL', '42', 40), ('CAMISOLA AZUL', '44', 29), ('CAMISOLA AZUL', '46', 21), ('CAMISOLA AZUL', '48', 25), ('CAMISOLA AZUL', '50', 25), ('CAMISOLA AZUL', '52', 0), ('PANTALON AZUL', '28', 38), ('PANTALON AZUL', '30', 25), ('PANTALON AZUL', '32', 40), ('PANTALON AZUL', '34', 23), ('PANTALON AZUL', '36', 47), ('PANTALON AZUL', '38', 45), ('PANTALON AZUL', '40', 49), ('PANTALON AZUL', '42', 52), ('PANTALON AZUL', '44', 26), ('PANTALON AZUL', '46', 10), ('PANTALON AZUL', '48', 7), ('PANTALON AZUL', '50', 0), ('PANTALON AZUL', '52', 0), ('CAMISOLA BEIGE', '28', 29), ('CAMISOLA BEIGE', '30', 97), ('CAMISOLA BEIGE', '32', 109), ('CAMISOLA BEIGE', '34', 137), ('CAMISOLA BEIGE', '36', 183), ('CAMISOLA BEIGE', '38', 300), ('CAMISOLA BEIGE', '40', 384), ('CAMISOLA BEIGE', '42', 282), ('CAMISOLA BEIGE', '44', 165), ('CAMISOLA BEIGE', '46', 23), ('CAMISOLA BEIGE', '48', 47), ('CAMISOLA BEIGE', '50', 22), ('CAMISOLA BEIGE', '52', 25), ('PANTALON BEIGE', '28', 28), ('PANTALON BEIGE', '30', 53), ('PANTALON BEIGE', '32', 378), ('PANTALON BEIGE', '34', 411), ('PANTALON BEIGE', '36', 330), ('PANTALON BEIGE', '38', 195), ('PANTALON BEIGE', '40', 133), ('PANTALON BEIGE', '42', 81), ('PANTALON BEIGE', '44', 70), ('PANTALON BEIGE', '46', 45), ('PANTALON BEIGE', '48', 71), ('PANTALON BEIGE', '50', 4), ('PANTALON BEIGE', '52', 4), ('Overall', '28', 7), ('Overall', '30', 7), ('Overall', '32', 8), ('Overall', '34', 15), ('Overall', '36', 16), ('Overall', '38', 12), ('Overall', '40', 20), ('Overall', '42', 10), ('Overall', '44', 5), ('Overall', '46', 5), ('Overall', '48', 5), ('Overall', '50', 5), ('Botas MR', '22', 10), ('Botas MR', '23', 12), ('Botas MR', '24', 14), ('Botas MR', '25', 35), ('Botas MR', '26', 36), ('Botas MR', '27', 10), ('Botas MR', '28', 12), ('Botas MR', '29', 29), ('Botas MR', '30', 0), ('Botas MR', '31', 11), ('Botas DURAMAX', '22', 0), ('Botas DURAMAX', '23', 6), ('Botas DURAMAX', '24', 4), ('Botas DURAMAX', '25', 13), ('Botas DURAMAX', '26', 6), ('Botas DURAMAX', '27', 0), ('Botas DURAMAX', '28', 0), ('Botas DURAMAX', '29', 11), ('Botas DURAMAX', '30', 1), ('Botas DURAMAX', '31', 7), ('Botas PETROLERAS', '22', 0), ('Botas PETROLERAS', '23', 1), ('Botas PETROLERAS', '24', 0), ('Botas PETROLERAS', '25', 5), ('Botas PETROLERAS', '26', 2), ('Botas PETROLERAS', '27', 0), ('Botas PETROLERAS', '28', 6), ('Botas PETROLERAS', '29', 8), ('Botas PETROLERAS', '30', 1), ('Botas PETROLERAS', '31', 0)]
+STOCK_EXCEL_ID = '129618a0520d3268ff4a1164ab6d038c90263ccd8c47140b9100d4e66a2ab50f'
+
+def clave_stock(nombre):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFKD', nombre.upper().strip()) if not unicodedata.combining(c))
+
+def plan_stock(con):
+    existentes = con.execute("SELECT id,nombre,talla,existencia,activo FROM prendas").fetchall()
+    plan = []
+    for nombre,talla,cantidad in STOCK_EXCEL:
+        aliases = {clave_stock(nombre)}
+        if nombre == 'Overall':
+            aliases.update(('OVEROL','OVEROL ROJO'))
+        if nombre == 'Botas PETROLERAS':
+            aliases.update(('BOTAS PETROLERA','PETROLERA','PETROLERAS'))
+        if nombre == 'Botas MR': aliases.add('MR')
+        if nombre == 'Botas DURAMAX': aliases.add('DURAMAX')
+        matches = [r for r in existentes if clave_stock(r[1]) in aliases and str(r[2]).strip()==talla]
+        if len(matches)>1:
+            raise ValueError(f'Referencias duplicadas: {nombre}, talla {talla}. Revisar antes de importar.')
+        if matches and not matches[0][4]:
+            raise ValueError(f'Referencia inactiva: {matches[0][1]}, talla {talla}. Revisar antes de importar.')
+        r = matches[0] if matches else None
+        plan.append((r[0] if r else None,r[1] if r else nombre,talla,int(r[3] or 0) if r else 0,cantidad))
+    return plan
+
+def aplicar_stock_excel(usuario, plan_esperado):
+    con = conectar()
+    try:
+        con.execute('BEGIN IMMEDIATE')
+        con.execute('CREATE TABLE IF NOT EXISTS cargas_stock_excel (huella TEXT PRIMARY KEY, fecha TEXT NOT NULL, usuario TEXT NOT NULL)')
+        if con.execute('SELECT 1 FROM cargas_stock_excel WHERE huella=?',(STOCK_EXCEL_ID,)).fetchone():
+            raise ValueError('Este stock ya fue aplicado. No se puede repetir la carga.')
+        plan = plan_stock(con)
+        if plan != plan_esperado:
+            raise ValueError('El inventario cambió. Actualiza la vista y vuelve a revisar antes de confirmar.')
+        for pid,nombre,talla,anterior,nuevo in plan:
+            if pid is None:
+                pid = con.execute("INSERT INTO prendas(nombre,tipo,talla,existencia,minimo,activo) VALUES (?,'Uniforme',?,?,0,1)",(nombre,talla,nuevo)).lastrowid
+            else:
+                con.execute('UPDATE prendas SET existencia=? WHERE id=?',(nuevo,pid))
+            diferencia = nuevo-anterior
+            if diferencia:
+                con.execute('INSERT INTO movimientos(prenda_id,tipo,cantidad,fecha,usuario,descripcion) VALUES (?,?,?,?,?,?)',(pid,'ENTRADA' if diferencia>0 else 'SALIDA',abs(diferencia),ahora(),usuario,f'Ajuste STOCK DE UNIFORMES.xlsx: {anterior} -> {nuevo}'))
+        con.execute('INSERT INTO cargas_stock_excel VALUES (?,?,?)',(STOCK_EXCEL_ID,ahora(),usuario))
+        con.execute('INSERT INTO bitacora(fecha,usuario,rol,modulo,accion,detalle) VALUES (?,?,?,?,?,?)',(ahora(),usuario,'Administrador','Inventario','Conciliación de stock Excel',f'{len(plan)} referencias; saldo de referencias importadas: {sum(r[4] for r in plan)}'))
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
 
 def registrar_movimiento(prenda_id, tipo, cantidad, usuario, descripcion):
     conexion = conectar()
@@ -1409,7 +1457,7 @@ if opcion == "👥 Empleados":
                 st.markdown("**Identificación del trabajador**")
                 numero = st.text_input("Matrícula *", key="mat_general", placeholder="Número de matrícula")
                 nombre = st.text_input("Nombre completo *", key="nom_general", placeholder="Nombre y apellidos")
-                tipo_trabajador = st.selectbox("Tipo de trabajador *", ["Selecciona un tipo", "Sindicalizado", "No sindicalizado"], key="tipo_general")
+                tipo_trabajador = st.selectbox("Tipo de trabajador *", ["Selecciona un tipo", "Sindicalizado", "No sindicalizado", "Base"], key="tipo_general")
                 fecha_ingreso = st.date_input("Fecha de ingreso", key="fecha_general")
             with c2:
                 st.markdown("**Clasificación laboral**")
@@ -1482,7 +1530,7 @@ if opcion == "👥 Empleados":
         with f_puesto:
             puesto_filtro = st.selectbox("Filtrar puesto", [""] + opciones_catalogo("puesto"),
                                          format_func=lambda v: v or "Todos", key="catalogo_filtro_puesto")
-        tipo_filtro = st.selectbox("Filtrar tipo de trabajador", ["Todos", "Sindicalizado", "No sindicalizado", "Sin clasificar"], key="catalogo_filtro_tipo")
+        tipo_filtro = st.selectbox("Filtrar tipo de trabajador", ["Todos", "Sindicalizado", "No sindicalizado", "Base", "Sin clasificar"], key="catalogo_filtro_tipo")
         if tipo_filtro != "Todos":
             df = df[df["Tipo de trabajador"] == tipo_filtro]
         for columna, filtro in [("Área", area_filtro), ("Disciplina", disc_filtro), ("Puesto", puesto_filtro)]:
@@ -2056,51 +2104,27 @@ elif opcion == "👕 Inventario":
         st.subheader("📋 Inventario base")
         st.caption("Existencias reales de la base de datos. Se actualizan al confirmar cada entrega, entrada o devolución.")
 
-        inventario_base_tng = [
-            # Camisolas
-            ("CAMISOLA", "28", 18), ("CAMISOLA", "30", 37),
-            ("CAMISOLA", "32", 29), ("CAMISOLA", "34", 37),
-            ("CAMISOLA", "36", 40), ("CAMISOLA", "38", 20),
-            ("CAMISOLA", "40", 15), ("CAMISOLA", "42", 8),
-            ("CAMISOLA", "44", 17), ("CAMISOLA", "46", 5),
-            ("CAMISOLA", "48", 7), ("CAMISOLA", "50", 1),
-            ("CAMISOLA", "52", 3),
-            # Pantalones
-            ("PANTALÓN", "28", 21), ("PANTALÓN", "30", 9),
-            ("PANTALÓN", "32", 14), ("PANTALÓN", "34", 9),
-            ("PANTALÓN", "36", 24), ("PANTALÓN", "38", 43),
-            ("PANTALÓN", "40", 8), ("PANTALÓN", "42", 42),
-            ("PANTALÓN", "44", 19), ("PANTALÓN", "46", 13),
-            ("PANTALÓN", "48", 5), ("PANTALÓN", "50", 3),
-            ("PANTALÓN", "52", 3),
-            # Botas MR
-            ("BOTAS MR", "22", 10), ("BOTAS MR", "23", 17),
-            ("BOTAS MR", "24", 17), ("BOTAS MR", "25", 45),
-            ("BOTAS MR", "26", 71), ("BOTAS MR", "27", 46),
-            ("BOTAS MR", "28", 54), ("BOTAS MR", "29", 33),
-            ("BOTAS MR", "30", 8), ("BOTAS MR", "31", 15),
-            # Botas DURAMAX
-            ("BOTAS DURAMAX", "22", 0), ("BOTAS DURAMAX", "23", 6),
-            ("BOTAS DURAMAX", "24", 5), ("BOTAS DURAMAX", "25", 16),
-            ("BOTAS DURAMAX", "26", 10), ("BOTAS DURAMAX", "27", 5),
-            ("BOTAS DURAMAX", "28", 4), ("BOTAS DURAMAX", "29", 13),
-            ("BOTAS DURAMAX", "30", 1), ("BOTAS DURAMAX", "31", 7),
-            # Botas petroleras
-            ("BOTAS PETROLERAS", "22", 0), ("BOTAS PETROLERAS", "23", 1),
-            ("BOTAS PETROLERAS", "24", 0), ("BOTAS PETROLERAS", "25", 5),
-            ("BOTAS PETROLERAS", "26", 2), ("BOTAS PETROLERAS", "27", 0),
-            ("BOTAS PETROLERAS", "28", 6), ("BOTAS PETROLERAS", "29", 8),
-            ("BOTAS PETROLERAS", "30", 1), ("BOTAS PETROLERAS", "31", 0),
-            # Overol rojo (nueva fotografía)
-            ("OVEROL ROJO", "28", 14), ("OVEROL ROJO", "30", 15),
-            ("OVEROL ROJO", "32", 18), ("OVEROL ROJO", "34", 20),
-            ("OVEROL ROJO", "36", 18), ("OVEROL ROJO", "38", 16),
-            ("OVEROL ROJO", "40", 19), ("OVEROL ROJO", "42", 20),
-            ("OVEROL ROJO", "44", 10), ("OVEROL ROJO", "46", 4),
-            ("OVEROL ROJO", "48", 3), ("OVEROL ROJO", "50", 4),
-        ]
-
         import pandas as pd
+
+        if rol == "Administrador":
+            with st.expander("📥 Conciliar existencias con STOCK DE UNIFORMES.xlsx", expanded=False):
+                st.caption("Carga única: sustituye el saldo de las referencias incluidas, no suma cantidades. No modifica referencias ajenas al Excel. Revisa que Overall corresponda a la prenda existente que se muestra.")
+                try:
+                    with conectar() as con:
+                        con.execute('CREATE TABLE IF NOT EXISTS cargas_stock_excel (huella TEXT PRIMARY KEY, fecha TEXT NOT NULL, usuario TEXT NOT NULL)')
+                        aplicada = con.execute('SELECT fecha FROM cargas_stock_excel WHERE huella=?',(STOCK_EXCEL_ID,)).fetchone()
+                        plan = plan_stock(con) if not aplicada else []
+                    if aplicada:
+                        st.success(f"Stock ya conciliado el {aplicada[0]}. Las entregas posteriores conservan sus descuentos.")
+                    else:
+                        st.metric("Unidades del Excel",sum(r[4] for r in plan))
+                        st.dataframe(pd.DataFrame([(n,t,a,b,b-a) for _,n,t,a,b in plan],columns=["Prenda","Talla","Saldo actual","Saldo Excel","Ajuste"]),hide_index=True,use_container_width=True)
+                        confirmar = st.checkbox("Confirmo que el Excel es el conteo vigente, revisé las equivalencias y tengo un respaldo.",key="stock_excel_confirm")
+                        if st.button("Aplicar stock del Excel",disabled=not confirmar,key="stock_excel_apply",type="primary"):
+                            aplicar_stock_excel(st.session_state.usuario,plan)
+                            st.rerun()
+                except Exception as error:
+                    st.error(f"No se pudo conciliar el stock: {error}")
 
         with conectar() as con:
             df_base = pd.read_sql_query("SELECT nombre AS Artículo, talla AS Talla, existencia AS [Stock actual], minimo AS [Mínimo] FROM prendas WHERE activo=1 ORDER BY nombre, CAST(talla AS INTEGER), talla", con)
@@ -2160,59 +2184,6 @@ elif opcion == "👕 Inventario":
         k2.metric("Unidades en base", total_unidades_base)
         k3.metric("Stock bajo", bajos_base)
         k4.metric("Stock crítico", criticos_base)
-
-        st.info(
-            "La carga agrega las referencias que no existan todavía. "
-            "Si una prenda y talla ya están registradas, su existencia actual "
-            "no se sobrescribe."
-        )
-        confirmar_carga_base = st.checkbox(
-            "Confirmo que deseo agregar al inventario las referencias de esta base.",
-            key="confirmar_carga_inventario_base"
-        )
-        if st.button(
-            "📥 Agregar inventario base",
-            type="primary",
-            use_container_width=True,
-            disabled=not confirmar_carga_base,
-            key="btn_cargar_inventario_base_tng"
-        ):
-            agregadas = 0
-            existentes = 0
-            conexion = conectar()
-            cursor = conexion.cursor()
-            try:
-                for articulo, talla_base, stock_base in inventario_base_tng:
-                    cursor.execute(
-                        """
-                        INSERT OR IGNORE INTO prendas
-                            (nombre, tipo, talla, existencia, minimo, activo)
-                        VALUES (?, 'Uniforme', ?, ?, 10, 1)
-                        """,
-                        (articulo, talla_base, stock_base)
-                    )
-                    if cursor.rowcount == 1:
-                        agregadas += 1
-                    else:
-                        existentes += 1
-                conexion.commit()
-            except Exception as error:
-                conexion.rollback()
-                st.error(f"No se pudo cargar el inventario base: {error}")
-            else:
-                registrar_bitacora(
-                    "Inventario",
-                    "Carga de inventario base",
-                    f"Referencias agregadas: {agregadas}; ya existentes: {existentes}"
-                )
-                st.success(
-                    f"Carga terminada. Se agregaron {agregadas} referencias; "
-                    f"{existentes} ya existían y se conservaron sin cambios."
-                )
-                st.rerun()
-            finally:
-                conexion.close()
-
 
     with pestaña4:
         st.subheader("🆕 Stock de uniformes nuevos")
@@ -2731,7 +2702,7 @@ elif opcion == "📋 Matriz de Dotación":
 
             tipo_dotacion = st.selectbox(
                 "Tipo de trabajador al que aplica *",
-                ["Todos", "Sindicalizado", "No sindicalizado"],
+                ["Todos", "Sindicalizado", "No sindicalizado", "Base"],
                 help="Usa 'Todos' solo si la misma regla aplica a ambos grupos."
             )
 
