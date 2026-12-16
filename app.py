@@ -134,7 +134,12 @@ h1,h2,h3,h4{color:#17343d!important;letter-spacing:-.025em;}
 [data-testid="stFormSubmitButton"] button,[data-testid="stMain"] button[kind="primary"]{background:#007e80!important;color:white!important;border-color:#007e80!important;}
 [data-testid="stTabs"] button p{color:#334155;font-weight:650;}
 [data-testid="stTabs"] button[aria-selected="true"] p{color:#007e80;}
-[data-testid="stTable"] th{background:#17343d!important;color:white!important;}
+[data-testid="stTable"] th{background:#17343d!important;color:white!important;font-weight:700;}
+/* Contraste de tablas: respeta los colores individuales del semáforo. */
+[data-testid="stTable"] table{color:#102F3B;background-color:#FFFFFF;}
+[data-testid="stTable"] td{color:#102F3B;font-weight:600;}
+[data-testid="stTable"] td p,[data-testid="stTable"] td span{color:inherit;}
+[data-testid="stTable"] th p,[data-testid="stTable"] th span{color:inherit!important;}
 [data-testid="stDataFrame"]{border:1px solid #c8d8dc;border-radius:9px;overflow:hidden;}
 [data-testid="stExpander"]{background:white;border-radius:9px;}
 .workspace-head{border-bottom:1px solid #d5deea;padding:0 0 16px;margin-bottom:12px;}
@@ -2132,7 +2137,7 @@ elif opcion == "👕 Inventario":
 
         def colorear_fila(fila):
             color = "#dc2626" if fila["Stock actual"] <= 0 else ("#facc15" if fila["Stock actual"] <= fila["Mínimo"] else "#16a34a")
-            return [f"background-color: {color}; color: {'#172b3a' if color == '#facc15' else 'white'}; font-weight: 700" if c == "Stock actual" else "" for c in fila.index]
+            return [f"background-color: {color}; color: {'#172b3a' if color == '#facc15' else 'white'}; font-weight: 700" if c == "Stock actual" else "background-color: #FFFFFF; color: #102F3B; font-weight: 600" for c in fila.index]
 
         estilo_inventario_base = (
             df_base.style
